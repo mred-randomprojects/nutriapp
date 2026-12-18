@@ -106,7 +106,11 @@ test("foodsWithAddedFood refuses a name Foods already has", () => {
 test("foodEntryValue logs grams, units of a unit-sized food as grams, and unit-only foods by units", () => {
   const foods = liveFoods(doc());
   const get = (id: string) => foods.find((f) => f.id === id)!;
-  const fields = (v: FsValue) => mapFields(v) ?? {};
+  const fields = (v: FsValue) => {
+    const { loggedAt, ...rest } = mapFields(v) ?? {};
+    assert.ok(loggedAt != null && "stringValue" in loggedAt);
+    return rest;
+  };
   const g = fields(foodEntryValue({ id: "a", food: get("arroz"), grams: 50, units: null, notes: null, budgeted: false }));
   assert.deepEqual(g, { id: s("a"), foodId: s("arroz"), grams: n(50) });
   const u = fields(foodEntryValue({ id: "b", food: get("yogur"), grams: null, units: 1, notes: " rojo ", budgeted: true }));

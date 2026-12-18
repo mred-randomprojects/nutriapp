@@ -1,4 +1,5 @@
-import type { DayLogItem, NutritionValues } from "./types.js";
+import type { DayLogItem, EntryFieldDef, NutritionValues } from "./types.js";
+import { contextLine } from "./entryFields.js";
 import { appDataFromRaw } from "./cloudDoc.js";
 import { EstimateError, deletedEntryIds, type FsDocument, type FsValue } from "./estimateEntry.js";
 import { buildResolvedFoodsMap, nutritionForEntry, sumNutrition } from "./nutrition.js";
@@ -23,7 +24,8 @@ export function fsToJs(value: FsValue): unknown {
 
 export interface DayViewEntry {
   id: string;
-  kind: "food" | "quick-add";
+  /** "text": logged as free-form text, waiting to be interpreted. */
+  kind: "food" | "quick-add" | "text";
   section: string | null;
   name: string;
   amount: string | null;
@@ -31,9 +33,15 @@ export interface DayViewEntry {
   /** Planned ("budgeted"), not eaten yet. */
   planned: boolean;
   notes: string | null;
+  /** Answers to the profile's entry fields, as one line ("21:30 · Place: home"). */
+  context: string | null;
+  /** When the entry was added, ISO; absent on entries from before it was recorded. */
+  loggedAt: string | null;
 }
 
 export interface DayView {
+  /** The profile's entry fields: the questions asked for each entry. */
+  entryFields: EntryFieldDef[];
   date: string;
   profile: string;
   sections: string[];
@@ -74,13 +82,15 @@ export function dayView(doc: FsDocument, profileName: string, date: string): Day
     if (item.type === "quick-add") {
       entries.push({
         id: item.id,
-        kind: "quick-add",
+        kind: item.freeText === true ? "text" : "quick-add",
         section,
         name: item.name,
         amount: null,
         nutrition: rounded(item.nutrition),
         planned: item.isBudgeted === true,
         notes: item.notes ?? null,
+        context: contextLine(profile.entryFields, item.context),
+        loggedAt: item.loggedAt ?? null,
       });
       continue;
     }
@@ -94,6 +104,8 @@ export function dayView(doc: FsDocument, profileName: string, date: string): Day
       nutrition: food != null ? rounded(nutritionForEntry(item, food)) : null,
       planned: item.isBudgeted === true,
       notes: item.notes ?? null,
+      context: contextLine(profile.entryFields, item.context),
+      loggedAt: item.loggedAt ?? null,
     });
   }
 
@@ -108,6 +120,7 @@ export function dayView(doc: FsDocument, profileName: string, date: string): Day
           fiber: g.fiber,
         };
   return {
+    entryFields: profile.entryFields ?? [],
     date,
     profile: profileName,
     sections,
@@ -117,4 +130,12 @@ export function dayView(doc: FsDocument, profileName: string, date: string): Day
     goals,
     signedOff: day?.signOff != null ? day.signOff.trust : null,
   };
+}
+
+/** The entry fields of `profileName`, for turning answers given by label into ids. */
+export function profileEntryFields(doc: FsDocument, profileName: string): EntryFieldDef[] {
+  const raw = Object.fromEntries(Object.entries(doc.fields).map(([k, v]) => [k, fsToJs(v)]));
+  const profile = appDataFromRaw(raw).profiles.find((p) => p.name === profileName);
+  if (profile == null) throw new EstimateError(`No profile named "${profileName}".`);
+  return profile.entryFields ?? [];
 }

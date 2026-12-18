@@ -91,7 +91,7 @@ async function main(argv: string[]): Promise<void> {
       console.log("Dry run: nothing written. Add --write to save it.");
       return;
     }
-    const result = await addMeal(input);
+    const result = await addMeal({ ...input, context: null });
     console.log(`Added ${result.entryId}. Backup: ${result.backup}\nSaved and verified. The app picks it up on its next sync.`);
     return;
   }

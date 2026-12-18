@@ -99,8 +99,9 @@ test("a date with no log gets a new day holding only the entry", () => {
 test("the entry is shaped like the app's quick-add", () => {
   const { profiles } = profilesWithAddedEntry(doc(), "Me", "2026-11-04", meal({ notes: " 2 al horno ", budgeted: true }), null);
   const entries = dayEntries(profiles, "2026-11-04");
-  const entry = entries[entries.length - 1];
-  assert.deepEqual(entry, map({
+  const { loggedAt, ...fields } = mapFields(entries[entries.length - 1]) ?? {};
+  assert.match(str(loggedAt) ?? "", /^\d{4}-\d{2}-\d{2}T/);
+  assert.deepEqual(map(fields), map({
     type: s("quick-add"),
     id: s("new"),
     name: s("Empanadas x2 (180 g)"),
@@ -113,6 +114,20 @@ test("the entry is shaped like the app's quick-add", () => {
     notes: s("2 al horno"),
     isBudgeted: { booleanValue: true },
   }));
+});
+
+test("entry-field answers and the free-text mark are written with the entry", () => {
+  const { profiles } = profilesWithAddedEntry(
+    doc(),
+    "Me",
+    "2026-11-04",
+    meal({ freeText: true, context: { "obe-place": "home", "obe-binge": false } }),
+    null,
+  );
+  const entries = dayEntries(profiles, "2026-11-04");
+  const f = mapFields(entries[entries.length - 1]) ?? {};
+  assert.deepEqual(f.freeText, { booleanValue: true });
+  assert.deepEqual(f.context, map({ "obe-place": s("home"), "obe-binge": { booleanValue: false } }));
 });
 
 test("refuses bad input", () => {

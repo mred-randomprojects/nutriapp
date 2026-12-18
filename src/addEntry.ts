@@ -1,4 +1,4 @@
-import type { NutritionValues } from "./types.js";
+import type { EntryContext, NutritionValues } from "./types.js";
 import {
   EstimateError,
   arrayValues,
@@ -29,6 +29,9 @@ export interface NewQuickAdd {
   nutrition: NutritionValues;
   notes: string | null;
   budgeted: boolean;
+  context?: EntryContext;
+  /** Logged as free-form text, to interpret later (no nutrition yet). */
+  freeText?: boolean;
 }
 
 export interface AddLocation {
@@ -66,7 +69,24 @@ export function quickAddValue(entry: NewQuickAdd): FsValue {
   const notes = entry.notes?.trim() ?? "";
   if (notes.length > 0) fields.notes = { stringValue: notes };
   if (entry.budgeted) fields.isBudgeted = { booleanValue: true };
+  if (entry.freeText === true) fields.freeText = { booleanValue: true };
+  addEntryMeta(fields, entry.context);
   return { mapValue: { fields } };
+}
+
+/**
+ * Adds the answers to the profile's entry fields, when any, and the time the
+ * entry was logged, as the app does for every new entry.
+ */
+export function addEntryMeta(fields: Record<string, FsValue>, context: EntryContext | undefined): void {
+  if (context != null && Object.keys(context).length > 0) {
+    const map: Record<string, FsValue> = {};
+    for (const [id, value] of Object.entries(context)) {
+      map[id] = typeof value === "boolean" ? { booleanValue: value } : { stringValue: value };
+    }
+    fields.context = { mapValue: { fields: map } };
+  }
+  fields.loggedAt = { stringValue: new Date().toISOString() };
 }
 
 /** Lowercase, no accents, single spaces: "Almuerzo " matches "ALMUERZO (12:30)". */

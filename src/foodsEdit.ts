@@ -1,8 +1,8 @@
-import type { Food, FoodId, NutritionValues } from "./types.js";
+import type { EntryContext, Food, FoodId, NutritionValues } from "./types.js";
 import { buildResolvedFoodsMap, comboTotalGrams, computeComboNutritionPer100g } from "./nutrition.js";
 import { appDataFromRaw } from "./cloudDoc.js";
 import { fsToJs } from "./dayView.js";
-import { normalize } from "./addEntry.js";
+import { addEntryMeta, normalize } from "./addEntry.js";
 import {
   EstimateError,
   arrayValues,
@@ -239,6 +239,7 @@ export interface NewFoodEntry {
   units: number | null;
   notes: string | null;
   budgeted: boolean;
+  context?: EntryContext;
 }
 
 /**
@@ -269,6 +270,7 @@ export function foodEntryValue(entry: NewFoodEntry): FsValue {
   const notes = entry.notes?.trim() ?? "";
   if (notes.length > 0) fields.notes = { stringValue: notes };
   if (entry.budgeted) fields.isBudgeted = { booleanValue: true };
+  addEntryMeta(fields, entry.context);
   return { mapValue: { fields } };
 }
 

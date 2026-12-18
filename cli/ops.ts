@@ -8,7 +8,8 @@
  *     one entry is the only thing that changed.
  */
 import { randomUUID } from "node:crypto";
-import type { Food, NutritionValues } from "../src/types.js";
+import type { EntryContext, Food, NutritionValues } from "../src/types.js";
+import { contextFromLabels } from "../src/entryFields.js";
 import { onlyEntryAdded, profilesWithAddedEntry, profilesWithAddedValue } from "../src/addEntry.js";
 import {
   findFoods,
@@ -21,7 +22,7 @@ import {
   onlyListGrew,
   tombstonesWithDeleted,
 } from "../src/foodsEdit.js";
-import { dayView, type DayView } from "../src/dayView.js";
+import { dayView, profileEntryFields, type DayView } from "../src/dayView.js";
 import {
   EstimateError,
   locateQuickAdd,
@@ -70,8 +71,19 @@ async function writeVerified(entryId: string, date: string, plan: (doc: FsDocume
   }
 }
 
+/** Answers by field label, as Claude passes them, turned into the entry's context keyed by field id. */
+function contextFor(doc: FsDocument, byLabel: Record<string, unknown> | null): EntryContext | undefined {
+  if (byLabel == null) return undefined;
+  try {
+    return contextFromLabels(profileEntryFields(doc, PROFILE), byLabel);
+  } catch (error) {
+    throw new EstimateError(error instanceof Error ? error.message : String(error));
+  }
+}
+
 export interface AddMealInput {
   date: string;
+  context: Record<string, unknown> | null;
   name: string;
   nutrition: NutritionValues;
   notes: string | null;
@@ -81,8 +93,15 @@ export interface AddMealInput {
 
 export function addMeal(input: AddMealInput): Promise<WriteResult> {
   const id = randomUUID();
-  const entry = { id, name: input.name, nutrition: input.nutrition, notes: input.notes, budgeted: input.planned };
   return writeVerified(id, input.date, (doc) => {
+    const entry = {
+      id,
+      name: input.name,
+      nutrition: input.nutrition,
+      notes: input.notes,
+      budgeted: input.planned,
+      context: contextFor(doc, input.context),
+    };
     const { profiles, loc } = profilesWithAddedEntry(doc, PROFILE, input.date, entry, input.section);
     return { value: profiles, check: (before, after) => onlyEntryAdded(before, after, loc, profiles) };
   });
@@ -141,6 +160,7 @@ export function updateFood(foodId: string, patch: FoodPatch, date: string): Prom
 
 export interface LogFoodInput {
   date: string;
+  context: Record<string, unknown> | null;
   foodId: string;
   grams: number | null;
   units: number | null;
@@ -154,7 +174,15 @@ export function logFood(input: LogFoodInput): Promise<WriteResult> {
   return writeVerified(id, input.date, (doc) => {
     const food = liveFoods(doc).find((f) => f.id === input.foodId);
     if (food == null) throw new EstimateError(`No food with id ${input.foodId} in Foods.`);
-    const value = foodEntryValue({ id, food, grams: input.grams, units: input.units, notes: input.notes, budgeted: input.planned });
+    const value = foodEntryValue({
+      id,
+      food,
+      grams: input.grams,
+      units: input.units,
+      notes: input.notes,
+      budgeted: input.planned,
+      context: contextFor(doc, input.context),
+    });
     const { profiles, loc } = profilesWithAddedValue(doc, PROFILE, input.date, { id, value }, input.section);
     return { value: profiles, check: (before, after) => onlyEntryAdded(before, after, loc, profiles) };
   });

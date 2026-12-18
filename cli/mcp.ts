@@ -37,6 +37,9 @@ const INSTRUCTIONS = `Max's food log in NutriApp (profile "${PROFILE}"). When Ma
 - Nutrition, in this order: the package label Max quotes; Open Food Facts (product: https://world.openfoodfacts.org/api/v2/product/<EAN>.json; search: https://search.openfoodfacts.org/search?q=<words>&fields=code,product_name,brands,nutriments,image_front_url), checking the product's photo is the one Max means (Gallo Oro comes in a bag and a "Selección" box, same values); USDA for generic foods. Tell Max the source.
 - Photos that worked (Argentina): for a branded product, the supermarket's product photo from the VTEX catalog APIs, which return images[].imageUrl: https://www.carrefour.com.ar/api/catalog_system/pub/products/search?ft=<words>&_from=0&_to=7 and https://diaonline.supermercadosdia.com.ar/api/catalog_system/pub/products/search?ft=<words>&_from=0&_to=7 (drop the query string from the URL). Open Food Facts' image_front_url is a fallback; it is often missing for Argentine products. For a generic food (nuts, spinach, cooked rice), Wikimedia Commons, from https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrsearch=<words>&prop=imageinfo&iiprop=url&iiurlwidth=500 or a Wikipedia article's prop=pageimages: use the upload.wikimedia.org 500px thumbnail (other widths answer 400), and skip lead images that show the plant, a painting or a PDF. When the brand is unknown, a generic photo of that food. Before saving, check the URL answers 200 with an image/ content type, and look at the image.
 - After writing to a day, read the returned day: an entry written while the app has unsaved edits of that day can land at the end of the day (a sync issue). If one landed in the wrong section, log it again in the right one and remove the misplaced one.
+- Entry fields: the profile can ask extra questions for each entry (nutriapp_show_day lists them, e.g. Time, Place, Felt excessive, Binge, Context / feelings; Max uses them for the self-monitoring record of Fairburn's "Overcoming Binge Eating", which cares about when, where, how it felt and what was going on, not calories). When Max says any of that, pass it as context on each entry of that eating episode (keyed by the field's label; times HH:MM; yes/no as true/false). Never invent answers Max didn't give.
+- Entries marked text were typed as free-form text on the phone ("2 tostadas con palta y café, en casa, ansioso") to interpret later. Interpret each one: log its components the usual way (foods or quick-adds) in the section where it sits, carrying what the text says about the fields as context (its logged-at time is when it was written), then remove the text entry. Ask Max only what can't be inferred.
+- Photos: Max's iPhone photos are in a local Immich (~/Documents/Programming/fotos, ./fotos.py recientes|buscar|bajar). Meal photos help cross-check or estimate portions and times; photos with UUID names are saved from WhatsApp and often someone else's food, so never count them as Max's without asking.
 - When these tools can't do what Max asks, say so and extend this server (cli/mcp.ts in the nutriapp repo) instead of working around it.`;
 
 const nutritionProps = {
@@ -44,6 +47,12 @@ const nutritionProps = {
   protein: { type: "number", minimum: 0, description: "grams of protein" },
   saturated_fat: { type: "number", minimum: 0, description: "grams of saturated fat" },
   fiber: { type: "number", minimum: 0, description: "grams of fiber" },
+};
+const contextProp = {
+  type: "object",
+  description:
+    'Answers to the profile\'s entry fields (listed by nutriapp_show_day), keyed by field label: {"Time": "21:30", "Place": "home", "Felt excessive": true}. Only what Max said.',
+  additionalProperties: { type: ["string", "boolean"] },
 };
 const dateProp = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "YYYY-MM-DD, local time; today when omitted" };
 
@@ -104,6 +113,7 @@ const TOOLS = [
         notes: { type: "string", description: "How the estimate was made: ingredients, grams assumed, sources" },
         section: { type: "string", description: 'Section label to add it under, matched ignoring case and accents, e.g. "lunch" or "Dinner"' },
         planned: { type: "boolean", description: "true for a planned (budgeted) item not eaten yet; default false" },
+        context: contextProp,
       },
       required: ["name", "calories", "protein", "saturated_fat", "fiber"],
       additionalProperties: false,
@@ -183,6 +193,7 @@ const TOOLS = [
         notes: { type: "string", description: "Optional note on the entry" },
         section: { type: "string", description: 'Section label to add it under, matched ignoring case and accents, e.g. "lunch" or "Dinner"' },
         planned: { type: "boolean", description: "true for a planned (budgeted) item not eaten yet; default false" },
+        context: contextProp,
       },
       required: ["food_id"],
       additionalProperties: false,
@@ -222,6 +233,13 @@ function reqString(args: Args, key: string): string {
   const v = optString(args, key);
   if (v == null || v.trim().length === 0) throw new EstimateError(`${key} is required.`);
   return v;
+}
+
+function objectArg(args: Args, key: string): Record<string, unknown> | null {
+  const v = args[key];
+  if (v == null) return null;
+  if (typeof v !== "object" || Array.isArray(v)) throw new EstimateError(`${key} must be an object.`);
+  return Object.fromEntries(Object.entries(v));
 }
 
 function bool(args: Args, key: string): boolean {
@@ -305,8 +323,19 @@ function foodNutritionArg(args: Args, existing: Food | null): FoodNutrition | nu
 
 const fmt = (v: NutritionValues) => `${v.calories} kcal · P ${v.protein} g · SatF ${v.saturatedFat} g · Fib ${v.fiber} g`;
 
+/** An ISO time as "YYYY-MM-DD HH:MM" in this machine's local time (Max's). */
+function localDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function renderDay(day: DayView): string {
   const lines = [`${day.date} (${day.profile})${day.signedOff != null ? ` — signed off: ${day.signedOff}` : ""}`];
+  if (day.entryFields.length > 0) {
+    lines.push(`Entry fields: ${day.entryFields.map((f) => `${f.label} (${f.kind})`).join(", ")}`);
+  }
   if (day.entries.length === 0 && day.sections.length === 0) lines.push("Nothing logged.");
   let section: string | null | undefined;
   const sectionsShown = new Set<string>();
@@ -318,10 +347,13 @@ function renderDay(day: DayView): string {
         sectionsShown.add(section);
       }
     }
-    const tags = [e.kind === "quick-add" ? "quick-add" : "food", e.planned ? "planned" : null].filter((t) => t != null).join(", ");
+    const tags = [e.kind, e.planned ? "planned" : null].filter((t) => t != null).join(", ");
     const amount = e.amount != null ? ` — ${e.amount}` : "";
-    const values = e.nutrition != null ? fmt(e.nutrition) : "nutrition unknown";
-    lines.push(`- ${e.name}${amount}: ${values} [${tags}] id=${e.id}${e.notes != null ? `\n  notes: ${e.notes}` : ""}`);
+    const values = e.kind === "text" ? "to interpret" : e.nutrition != null ? fmt(e.nutrition) : "nutrition unknown";
+    lines.push(`- ${e.name}${amount}: ${values} [${tags}] id=${e.id}`);
+    if (e.context != null) lines.push(`  fields: ${e.context}`);
+    if (e.loggedAt != null) lines.push(`  logged at: ${localDateTime(e.loggedAt)}`);
+    if (e.notes != null) lines.push(`  notes: ${e.notes}`);
   }
   const empty = day.sections.filter((s) => !sectionsShown.has(s));
   if (empty.length > 0) lines.push(`\nEmpty sections: ${empty.join(", ")}`);
@@ -380,6 +412,7 @@ async function callTool(name: string, args: Args): Promise<string> {
           notes: optString(args, "notes"),
           section: optString(args, "section"),
           planned: bool(args, "planned"),
+          context: objectArg(args, "context"),
         }),
       );
     case "nutriapp_estimate_entry":
@@ -429,6 +462,7 @@ async function callTool(name: string, args: Args): Promise<string> {
           notes: optString(args, "notes"),
           section: optString(args, "section"),
           planned: bool(args, "planned"),
+          context: objectArg(args, "context"),
         }),
       );
     case "nutriapp_remove_entry":
