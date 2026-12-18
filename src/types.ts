@@ -52,6 +52,22 @@ export interface Food {
 }
 
 /**
+ * An extra question asked when logging (where, how it felt, …), configured
+ * per profile. Values are kept on each entry keyed by the field's id, so a
+ * renamed field keeps its answers.
+ */
+export type EntryFieldKind = "text" | "yesno" | "time";
+
+export interface EntryFieldDef {
+  id: string;
+  label: string;
+  kind: EntryFieldKind;
+}
+
+/** Answers to a profile's entry fields, keyed by EntryFieldDef id. */
+export type EntryContext = Record<string, string | boolean>;
+
+/**
  * A single food log entry — always stores the total grams for the entry.
  * The optional `type` field is used as a discriminant for DayLogItem union.
  */
@@ -63,6 +79,9 @@ export interface LogEntry {
   units?: number;
   notes?: string;
   isBudgeted?: boolean;
+  context?: EntryContext;
+  /** When the entry was added (ISO), set by the app. */
+  loggedAt?: string;
 }
 
 /**
@@ -76,6 +95,14 @@ export interface QuickAddEntry {
   nutrition: NutritionValues;
   notes?: string;
   isBudgeted?: boolean;
+  context?: EntryContext;
+  loggedAt?: string;
+  /**
+   * Logged as free-form text ("2 avocado toasts and a coffee, at home") to be
+   * interpreted later: split into foods, or estimated, by Claude through the
+   * MCP server. Its nutrition stays zero until then.
+   */
+  freeText?: boolean;
 }
 
 /**
@@ -227,6 +254,8 @@ export interface Profile {
   weightLossPlan: WeightLossPlan | null;
   mealPlans?: SavedMealPlan[];
   weeklyPlan?: WeeklyMealPlan;
+  /** Extra questions asked when logging an entry; none when absent. */
+  entryFields?: EntryFieldDef[];
 }
 
 /**

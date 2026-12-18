@@ -66,6 +66,8 @@
     "src/foodsEdit.ts",
     "src/foodsEdit.test.ts",
     "src/entryView.ts",
-    "src/entryView.test.ts"
+    "src/entryView.test.ts",
+    "src/entryFields.ts",
+    "src/entryFields.test.ts"
   ]
 }
