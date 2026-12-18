@@ -19,6 +19,7 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 | MCP writers on the raw Firestore REST tree | `src/addEntry.ts` (quick add, `addEntryMeta`), `src/foodsEdit.ts`, `src/estimateEntry.ts` |
 | MCP read view of a day | `src/dayView.ts` |
 
+The bottom bar's big Add (`NavBar` → `QuickTextDialog`, key `n` in `App.tsx`) writes one to today's log.
 Free-text entries are quick adds with `freeText: true` and zero nutrition: the app logs them
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
 interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.

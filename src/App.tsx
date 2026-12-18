@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import { useAppData } from "./useAppData";
 import { AuthProvider, useAuth } from "./auth";
 import { NavBar } from "./components/NavBar";
+import { QuickTextDialog } from "./components/QuickTextDialog";
 import { FoodList } from "./components/FoodList";
 import { FoodForm } from "./components/FoodForm";
 import { DailyLog } from "./components/DailyLog";
@@ -86,6 +87,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [quickTextOpen, setQuickTextOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // The footer above the nav (storage bar, its warning, the sync error) grows
   // and shrinks; the page reserves its height so nothing ends up under it.
@@ -119,6 +121,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
     { id: "nav-profiles", title: "Go to Profiles", section: "Go to", keywords: "books switch", hint: "5", run: () => navigate("/profiles") },
     { id: "nav-account", title: "Go to Account", section: "Go to", keywords: "settings sign out", hint: "6", run: () => navigate("/account") },
     { id: "act-today", title: "Jump to today", section: "Actions", keywords: "log date now", run: () => navigate(todayLogPath()) },
+    { id: "act-quick-text", title: "Write what you ate", section: "Actions", keywords: "add log text note meal", hint: "N", run: () => setQuickTextOpen(true) },
     { id: "act-add-food", title: "Add a new food", section: "Actions", keywords: "create new food", run: () => navigate("/foods/new") },
     { id: "act-history", title: "Open change history", section: "Actions", keywords: "undo timeline redo", run: () => setHistoryOpen(true) },
     { id: "act-backup", title: "Download backup (JSON)", section: "Actions", keywords: "export save file json", run: () => downloadBackup(appData.data) },
@@ -218,6 +221,12 @@ function AuthenticatedApp({ uid }: { uid: string }) {
         isEditableShortcutTarget(event.target) ||
         isInsideModalLayer(event.target)
       ) {
+        return;
+      }
+
+      if (event.key === "n" || event.key === "N") {
+        event.preventDefault();
+        setQuickTextOpen(true);
         return;
       }
 
@@ -361,7 +370,9 @@ function AuthenticatedApp({ uid }: { uid: string }) {
         onUndoTo={appData.undoTo}
       />
 
-      <NavBar />
+      <QuickTextDialog open={quickTextOpen} onOpenChange={setQuickTextOpen} appData={appData} />
+
+      <NavBar onAdd={() => setQuickTextOpen(true)} />
     </div>
   );
 }

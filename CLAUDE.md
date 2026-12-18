@@ -51,6 +51,7 @@ re-implementing key handling:
 
 Global
 - `1`–`6` — switch tabs: Foods / Log / Plans / Trend / Profiles / Account
+- `n` — write what you ate (the bottom bar's big Add): one text box, `Enter` saves to today's log, `Shift+Enter` new line, `Esc` closes
 - `Cmd/Ctrl+K` — open the command palette (navigate + actions + open history)
 - `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` — undo / redo
 - `Cmd/Ctrl+S` — submit the focused form, or confirm "Saved" (or report the local/cloud save failure)

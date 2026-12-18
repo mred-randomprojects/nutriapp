@@ -168,7 +168,8 @@ The values are the same as in your `.env` file.
 
 ## Writing down what you ate, fast (phone first)
 
-- **Free text:** open Add, type what you ate in the search box ("2 tostadas con palta y café, en casa, algo ansioso") and press Enter (⌘Enter when a food happens to match). It is logged as a *Text* entry marked *To interpret*; Claude turns it into foods later through the MCP server, carrying over the time, place and feelings it mentions.
+- **The big Add button** in the middle of the bottom bar (key `n`): one text box and Save. Write what you ate and where, how you felt; it goes to the end of today's log as a *Text* entry to interpret later.
+- **Free text from the log's Add:** open Add, type what you ate in the search box ("2 tostadas con palta y café, en casa, algo ansioso") and press Enter (⌘Enter when a food happens to match). It is logged as a *Text* entry marked *To interpret*; Claude turns it into foods later through the MCP server, carrying over the time, place and feelings it mentions.
 - **Entry fields:** on the Profiles page, *Entry fields* sets extra questions asked for every food or quick add you log (text, yes/no or time; all optional; an empty time means now). *Add the Overcoming Binge Eating fields* adds the record Fairburn's book asks for: time, place, felt excessive, binge, context / feelings. Answers show under each entry.
 - **Configurable nutrients** (pending): today every food tracks calories, protein, saturated fat and fiber.
 

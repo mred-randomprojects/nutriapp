@@ -6,6 +6,7 @@ import {
   TrendingUp,
   Users,
   CircleUserRound,
+  Plus,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -18,18 +19,23 @@ const NAV_ITEMS = [
   { path: "/account", label: "Account", shortcut: "6", icon: CircleUserRound },
 ] as const;
 
-export function NavBar() {
+interface NavBarProps {
+  /** The big Add in the middle: write what you ate, as text. */
+  onAdd: () => void;
+}
+
+export function NavBar({ onAdd }: NavBarProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-40 border-t bg-card">
       <div className="mx-auto flex max-w-lg">
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.map((item, index) => {
           const isActive =
             location.pathname === item.path ||
             location.pathname.startsWith(item.path + "/");
-          return (
+          const tab = (
             <button
               key={item.path}
               onClick={() => {
@@ -47,12 +53,26 @@ export function NavBar() {
               <item.icon className="h-5 w-5" />
               <span className="flex items-baseline gap-1">
                 <span>{item.label}</span>
-                <span className="text-[10px] leading-none opacity-70">
+                <span className="hidden text-[10px] leading-none opacity-70 sm:inline">
                   {item.shortcut}
                 </span>
               </span>
             </button>
           );
+          if (index !== 2) return tab;
+          return [
+            tab,
+            <div key="add" className="flex flex-1 items-start justify-center">
+              <button
+                onClick={onAdd}
+                aria-label="Add: write what you ate (N)"
+                className="-mt-5 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-card"
+              >
+                <Plus className="h-7 w-7" />
+                <span className="text-[11px] font-medium leading-none">Add</span>
+              </button>
+            </div>,
+          ];
         })}
       </div>
     </nav>
