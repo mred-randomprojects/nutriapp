@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import type {
+  EntryFieldDef,
   AppData,
   DeletedDayLogEntry,
   DeletedFood,
@@ -409,6 +410,21 @@ export function useAppData(uid: string) {
           ),
         },
         "Update goals",
+      );
+    },
+    [data, commit],
+  );
+
+  const setProfileEntryFields = useCallback(
+    (profileId: ProfileId, entryFields: EntryFieldDef[], label: string) => {
+      commit(
+        {
+          ...data,
+          profiles: data.profiles.map((p) =>
+            p.id === profileId ? { ...p, entryFields } : p,
+          ),
+        },
+        label,
       );
     },
     [data, commit],
@@ -985,6 +1001,7 @@ export function useAppData(uid: string) {
     deleteProfile,
     renameProfile,
     updateProfileGoals,
+    setProfileEntryFields,
     addLogEntry,
     addQuickAddEntry,
     addSeparator,

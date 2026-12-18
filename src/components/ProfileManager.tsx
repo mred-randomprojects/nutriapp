@@ -31,6 +31,7 @@ import type { PendingAction } from "./ConfirmDialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useUnsavedChanges } from "../unsavedChanges";
 import { handleFormEscapeCancel } from "../formEscapeCancel";
+import { EntryFieldsEditor } from "./EntryFieldsEditor";
 
 function Tooltip({ text }: { text: string }) {
   return (
@@ -721,8 +722,9 @@ interface ProfileManagerProps {
 }
 
 export function ProfileManager({ appData }: ProfileManagerProps) {
-  const { data, addProfile, setActiveProfile, deleteProfile, renameProfile, updateProfileGoals, setWeightLossPlan } =
+  const { data, addProfile, setActiveProfile, deleteProfile, renameProfile, updateProfileGoals, setWeightLossPlan, setProfileEntryFields } =
     appData;
+  const activeProfile = data.profiles.find((p) => p.id === data.activeProfileId);
   const [searchParams, setSearchParams] = useSearchParams();
   const [newName, setNewName] = useState("");
   const [editingId, setEditingId] = useState<ProfileId | null>(null);
@@ -977,6 +979,13 @@ export function ProfileManager({ appData }: ProfileManagerProps) {
           );
         })}
       </div>
+
+      {activeProfile != null && (
+        <EntryFieldsEditor
+          profile={activeProfile}
+          onChange={(fields, label) => setProfileEntryFields(activeProfile.id as ProfileId, fields, label)}
+        />
+      )}
 
       <DiscardChangesDialog
         open={discardDialogOpen}
