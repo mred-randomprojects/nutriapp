@@ -4,6 +4,8 @@ import { CalendarCheck, Utensils } from "lucide-react";
 import type { AppDataHandle } from "../appDataType";
 import type {
   DayLogItem,
+  EntryContext,
+  EntryFieldDef,
   FoodId,
   LogEntry,
   LogEntryId,
@@ -26,6 +28,8 @@ import { normalizeForSearch } from "../search";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import { useUnsavedChanges } from "../unsavedChanges";
 import { useOptionListKeyboard } from "../useOptionListKeyboard";
+import { cleanContext, localTime } from "../entryFields";
+import { EntryFieldInputs, type EntryAnswers } from "./EntryFieldInputs";
 
 type InputMode = "grams" | "units";
 type AddMode = "search" | "quick-add" | "section";
@@ -66,7 +70,14 @@ interface AddEntryDialogProps {
    */
   onAddItem: (item: DayLogItem, insertIndex?: number) => void;
   insertIndex?: number;
+  /**
+   * The profile's extra questions, asked for foods and quick adds. Only the
+   * daily log passes them; a meal plan has no "when / where / how it felt".
+   */
+  entryFields?: ReadonlyArray<EntryFieldDef>;
 }
+
+const NO_FIELDS: ReadonlyArray<EntryFieldDef> = [];
 
 export function AddEntryDialog({
   open,
@@ -74,6 +85,7 @@ export function AddEntryDialog({
   appData,
   onAddItem,
   insertIndex,
+  entryFields = NO_FIELDS,
 }: AddEntryDialogProps) {
   const { allFoods } = appData;
   const [addMode, setAddMode] = useState<AddMode>("search");
@@ -90,6 +102,7 @@ export function AddEntryDialog({
   const [sectionLabel, setSectionLabel] = useState("");
   const [highlightedSectionIndex, setHighlightedSectionIndex] = useState(0);
   const [isBudgeted, setIsBudgeted] = useState(false);
+  const [answers, setAnswers] = useState<EntryAnswers>({});
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const quickNameInputRef = useRef<HTMLInputElement>(null);
@@ -167,7 +180,8 @@ export function AddEntryDialog({
       quickProtein.trim().length > 0 ||
       quickSaturatedFat.trim().length > 0 ||
       quickFiber.trim().length > 0 ||
-      sectionLabel.trim().length > 0);
+      sectionLabel.trim().length > 0 ||
+      cleanContext(entryFields, answers) != null);
 
   useUnsavedChanges(isDirty, {
     title: "Discard add draft?",
@@ -203,6 +217,57 @@ export function AddEntryDialog({
     setSectionLabel("");
     setHighlightedSectionIndex(0);
     setIsBudgeted(false);
+    setAnswers({});
+  }
+
+  /**
+   * The answers to save on a new entry. An empty time field means "now":
+   * the book's record wants when it was eaten, and logging right away is
+   * the common case. A planned entry gets no answers: nothing was eaten yet.
+   */
+  function entryContext(): EntryContext | undefined {
+    if (isBudgeted) return undefined;
+    const now = localTime(new Date());
+    const filled: EntryAnswers = { ...answers };
+    for (const field of entryFields) {
+      const value = filled[field.id];
+      if (field.kind === "time" && (typeof value !== "string" || value.trim().length === 0)) filled[field.id] = now;
+    }
+    return cleanContext(entryFields, filled);
+  }
+
+  /**
+   * Logs what was typed in the search box as free text, to be interpreted
+   * later (split into foods or estimated, through the MCP server): the
+   * fastest way to write down what was eaten, as it happens.
+   */
+  function handleFreeTextAdd() {
+    const text = search.trim();
+    if (text.length === 0) return;
+    const entry: QuickAddEntry = {
+      type: "quick-add",
+      id: generateId() as LogEntryId,
+      name: text,
+      nutrition: { calories: 0, protein: 0, saturatedFat: 0, fiber: 0 },
+      freeText: true,
+      loggedAt: new Date().toISOString(),
+    };
+    onAddItem(entry, insertIndex);
+    closeWithoutPrompt();
+  }
+
+  function handleSearchKeyDown(event: ReactKeyboardEvent<HTMLInputElement>) {
+    const logsText =
+      event.key === "Enter" &&
+      !event.altKey &&
+      !event.shiftKey &&
+      (event.metaKey || event.ctrlKey || filteredFoods.length === 0);
+    if (logsText) {
+      event.preventDefault();
+      handleFreeTextAdd();
+      return;
+    }
+    foodNav.handleKeyDown(event);
   }
 
   useEffect(() => {
@@ -228,6 +293,8 @@ export function AddEntryDialog({
         units: parsedAmount,
         notes: entryNotes,
         isBudgeted: isBudgeted ? true : undefined,
+        context: entryContext(),
+        loggedAt: new Date().toISOString(),
       };
       onAddItem(entry, insertIndex);
     } else {
@@ -238,6 +305,8 @@ export function AddEntryDialog({
         grams: totalGrams,
         notes: entryNotes,
         isBudgeted: isBudgeted ? true : undefined,
+        context: entryContext(),
+        loggedAt: new Date().toISOString(),
       };
       onAddItem(entry, insertIndex);
     }
@@ -261,6 +330,8 @@ export function AddEntryDialog({
       },
       notes: trimmedNotes.length > 0 ? trimmedNotes : undefined,
       isBudgeted: isBudgeted ? true : undefined,
+      context: entryContext(),
+      loggedAt: new Date().toISOString(),
     };
     onAddItem(entry, insertIndex);
     closeWithoutPrompt();
@@ -404,7 +475,7 @@ export function AddEntryDialog({
           <DialogHeader>
             <DialogTitle>Add</DialogTitle>
             <DialogDescription>
-              Add a saved food, a one-off estimate, or a section.
+              Add a saved food, a one-off estimate, a section, or just type what you ate.
             </DialogDescription>
           </DialogHeader>
 
@@ -551,6 +622,15 @@ export function AddEntryDialog({
               />
             </div>
 
+            {!isBudgeted && (
+              <EntryFieldInputs
+                fields={entryFields}
+                answers={answers}
+                onChange={setAnswers}
+                defaultTime={localTime(new Date())}
+              />
+            )}
+
             <Button
               type="submit"
               className="w-full"
@@ -626,10 +706,10 @@ export function AddEntryDialog({
           <div className="min-w-0 space-y-3">
             <Input
               ref={searchInputRef}
-              placeholder="Search foods..."
+              placeholder="Search foods, or type what you ate…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              onKeyDown={foodNav.handleKeyDown}
+              onKeyDown={handleSearchKeyDown}
               autoFocus
             />
             <div className="max-h-60 min-w-0 space-y-1 overflow-y-auto">
@@ -676,6 +756,20 @@ export function AddEntryDialog({
                 </p>
               )}
             </div>
+            {search.trim().length > 0 && (
+              <button
+                type="button"
+                className="flex w-full items-center justify-between rounded-lg border border-dashed px-3 py-2 text-left text-sm hover:bg-accent"
+                onClick={handleFreeTextAdd}
+              >
+                <span className="min-w-0 truncate">
+                  Log &ldquo;{search.trim()}&rdquo; as text, to interpret later
+                </span>
+                <span className="ml-2 shrink-0 rounded bg-muted px-1 text-[10px] leading-4 text-muted-foreground">
+                  {filteredFoods.length === 0 ? "Enter" : "⌘Enter"}
+                </span>
+              </button>
+            )}
           </div>
         ) : (
           <form
@@ -825,6 +919,15 @@ export function AddEntryDialog({
                 rows={2}
               />
             </div>
+
+            {!isBudgeted && (
+              <EntryFieldInputs
+                fields={entryFields}
+                answers={answers}
+                onChange={setAnswers}
+                defaultTime={localTime(new Date())}
+              />
+            )}
 
             <Button type="submit" className="w-full">
               {isBudgeted ? "Add Budgeted" : "Add to Log"}

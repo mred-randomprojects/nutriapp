@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { format, addDays, subDays, parseISO, isValid } from "date-fns";
 import {
   ChevronLeft,
@@ -111,6 +111,15 @@ import {
   withoutUnknownFoods,
 } from "./entryClipboard";
 import { KCAL_OVER_TOLERANCE, metricTone, type MetricKind, type MetricTone } from "./metricColor";
+import { contextLine } from "../entryFields";
+import type { EntryFieldDef } from "../types";
+
+/**
+ * The active profile's entry fields, for the entry cards to show each
+ * entry's answers. Only the daily log provides it; plans show none.
+ */
+const EntryFieldsContext = createContext<ReadonlyArray<EntryFieldDef> | undefined>(undefined);
+
 
 interface DailyLogProps {
   appData: AppDataHandle;
@@ -621,6 +630,8 @@ interface EntryCardLayoutProps {
   subtitle: string;
   badges: React.ReactNode;
   notes: string | undefined;
+  /** The entry's answers to the profile's entry fields, as one line. */
+  contextLine?: string | null;
   calories: number;
   protein: number;
 }
@@ -647,10 +658,12 @@ function EntryCardLayout({
   subtitle,
   badges,
   notes,
+  contextLine = null,
   calories,
   protein,
 }: EntryCardLayoutProps) {
   const hasNotes = notes != null && notes.length > 0;
+  const compactTitle = [contextLine, hasNotes ? notes : null].filter((t) => t != null).join("\n");
   const cardClass = `overflow-hidden transition-colors ${isBudgeted ? "border-amber-500/40 bg-amber-500/5" : ""} ${isLocked ? "" : "cursor-pointer hover:bg-accent/50"}`;
   const onContextMenu = isLocked
     ? undefined
@@ -673,13 +686,14 @@ function EntryCardLayout({
         className={cardClass}
         onClick={isLocked ? undefined : onEdit}
         onContextMenu={onContextMenu}
-        title={hasNotes ? notes : undefined}
+        title={compactTitle.length > 0 ? compactTitle : undefined}
       >
         <CardContent className="flex items-center gap-2 px-2 py-1.5">
           {thumb("h-7 w-7")}
           <p className="min-w-0 flex-1 truncate text-sm">
             <span className="font-medium">{title}</span>
             <span className="ml-1.5 text-xs text-muted-foreground">{subtitle}</span>
+            {contextLine != null && <span className="ml-1.5 text-xs text-sky-700 dark:text-sky-300">{contextLine}</span>}
             {hasNotes && <MessageSquare className="ml-1.5 inline h-3 w-3 text-muted-foreground" />}
           </p>
           {isBudgeted && (
@@ -710,6 +724,9 @@ function EntryCardLayout({
           )}
           {badges}
         </div>
+        {contextLine != null && (
+          <p className="mt-0.5 text-xs text-sky-700 dark:text-sky-300">{contextLine}</p>
+        )}
         {hasNotes && (
           <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground italic">
             <MessageSquare className="mt-0.5 h-3 w-3 shrink-0" />
@@ -786,6 +803,7 @@ interface FoodEntryCardProps {
 }
 
 export function FoodEntryCard({ item, food, view, isLocked, editRequestNonce, onAddAbove, onAddBelow, onRemove, onUpdate, onToggleBudgeted }: FoodEntryCardProps) {
+  const entryFields = useContext(EntryFieldsContext);
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const [inputMode, setInputMode] = useState<InputMode>("grams");
@@ -1056,6 +1074,7 @@ export function FoodEntryCard({ item, food, view, isLocked, editRequestNonce, on
       subtitle={subtitle}
       badges={null}
       notes={item.notes}
+      contextLine={contextLine(entryFields, item.context)}
       calories={entryNutrition.calories}
       protein={entryNutrition.protein}
     />
@@ -1075,6 +1094,7 @@ interface QuickAddEntryCardProps {
 }
 
 export function QuickAddEntryCard({ item, view, isLocked, editRequestNonce, onAddAbove, onAddBelow, onRemove, onUpdate, onToggleBudgeted }: QuickAddEntryCardProps) {
+  const entryFields = useContext(EntryFieldsContext);
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
   const [editCalories, setEditCalories] = useState("");
@@ -1307,15 +1327,16 @@ export function QuickAddEntryCard({ item, view, isLocked, editRequestNonce, onAd
       imageAlt={item.name}
       placeholder="QA"
       title={item.name}
-      subtitle="Quick add"
+      subtitle={item.freeText === true ? "Text" : "Quick add"}
       badges={
         !hasNutrition(item.nutrition) && (
           <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-            Not estimated
+            {item.freeText === true ? "To interpret" : "Not estimated"}
           </Badge>
         )
       }
       notes={item.notes}
+      contextLine={contextLine(entryFields, item.context)}
       calories={item.nutrition.calories}
       protein={item.nutrition.protein}
     />
@@ -2626,6 +2647,7 @@ export function DailyLog({ appData }: DailyLogProps) {
   }
 
   return (
+    <EntryFieldsContext.Provider value={activeProfile.entryFields}>
     <div className="p-4">
       {/* Date navigation */}
       <div className="mb-4 flex items-center justify-between">
@@ -3242,6 +3264,9 @@ export function DailyLog({ appData }: DailyLogProps) {
                 nutrition: item.nutrition,
                 notes: item.notes,
                 isBudgeted: item.isBudgeted,
+                context: item.context,
+                loggedAt: item.loggedAt,
+                freeText: item.freeText,
               },
               insertIndex,
             );
@@ -3255,12 +3280,15 @@ export function DailyLog({ appData }: DailyLogProps) {
                 units: item.units,
                 notes: item.notes,
                 isBudgeted: item.isBudgeted,
+                context: item.context,
+                loggedAt: item.loggedAt,
               },
               insertIndex,
             );
           }
         }}
         insertIndex={addEntryInsertIndex}
+        entryFields={activeProfile.entryFields}
       />
 
       <ConfirmDialog
@@ -3268,5 +3296,6 @@ export function DailyLog({ appData }: DailyLogProps) {
         onClose={() => setPendingDelete(null)}
       />
     </div>
+    </EntryFieldsContext.Provider>
   );
 }
