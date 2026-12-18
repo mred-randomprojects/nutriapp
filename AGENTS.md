@@ -1,0 +1,32 @@
+# NutriApp — agent index
+
+Food log (React + Vite, GitHub Pages at `/nutriapp/`, Firestore sync of one document per user)
+plus a local MCP server (`cli/mcp.ts`, run by `scripts/mcp.sh`) that Claude uses to log Max's
+meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. User manual:
+`README.md`. Recent work: `tail -n 20 bitacora.md`.
+
+## Subsystems
+
+| What | Where |
+|---|---|
+| Data model (foods, day logs, entries, profiles) | `src/types.ts` |
+| App state + every mutation (undoable `commit`) | `src/useAppData.ts` |
+| Daily log page, entry cards (`EntryCardLayout`) | `src/components/DailyLog.tsx` |
+| Add dialog (foods / quick add / section / free text) | `src/components/AddEntryDialog.tsx` |
+| Entry fields: per-profile questions asked when logging, answers on each entry (`context`, keyed by field id) | `src/entryFields.ts`, `EntryFieldInputs.tsx`, `EntryFieldsEditor.tsx` (Profiles page) |
+| Sync: field-wise merge, entry by entry; unknown optional fields pass through | `src/syncMerge.ts`, `src/syncEngine.ts`, `src/cloudDoc.ts` |
+| MCP server tools + instructions | `cli/mcp.ts`, `cli/ops.ts` |
+| MCP writers on the raw Firestore REST tree | `src/addEntry.ts` (quick add, `addEntryMeta`), `src/foodsEdit.ts`, `src/estimateEntry.ts` |
+| MCP read view of a day | `src/dayView.ts` |
+
+Free-text entries are quick adds with `freeText: true` and zero nutrition: the app logs them
+from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
+interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.
+
+## Commands and gotchas
+
+- `npm run check` (types, CLI types, lint, tests); `./deploy.sh` checks, pushes main and follows the Pages run.
+- Tests are listed one by one in `tsconfig.test.json` `include`: a new `*.test.ts` must be added there.
+- Trying the UI locally needs no sign-in: on the dev server, `localStorage['nutriapp-dev-uid']='dev'`
+  plus a seeded `nutriapp-data` opens a fake account (cloud sync fails, as expected). Routes are
+  hash routes (`/#/log`, `/#/profiles`).

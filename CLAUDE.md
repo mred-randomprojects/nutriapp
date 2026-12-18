@@ -1,3 +1,5 @@
+@AGENTS.md
+
 # NutriApp — Guiding Principles
 
 ## Keyboard-first is a product requirement, not a nice-to-have
@@ -70,6 +72,7 @@ Plan editor (`/plans/:planId/edit`)
 
 Add / search flows (log entry, ingredient, meal plan pickers)
 - type to filter · `↑ / ↓` move highlight · `Enter` select · `Esc` back a step / close
+- Add dialog's search: `Enter` with no food matching, or `⌘Enter` anytime, logs the typed text as a free-text entry to interpret later
 
 Foods
 - `Space` — Add Food
