@@ -632,6 +632,8 @@ interface EntryCardLayoutProps {
   notes: string | undefined;
   /** The entry's answers to the profile's entry fields, as one line. */
   contextLine?: string | null;
+  /** Let a long title wrap (free text) instead of cutting it to one line. */
+  wrapTitle?: boolean;
   calories: number;
   protein: number;
 }
@@ -659,6 +661,7 @@ function EntryCardLayout({
   badges,
   notes,
   contextLine = null,
+  wrapTitle = false,
   calories,
   protein,
 }: EntryCardLayoutProps) {
@@ -690,7 +693,7 @@ function EntryCardLayout({
       >
         <CardContent className="flex items-center gap-2 px-2 py-1.5">
           {thumb("h-7 w-7")}
-          <p className="min-w-0 flex-1 truncate text-sm">
+          <p className={`min-w-0 flex-1 text-sm ${wrapTitle ? "line-clamp-3" : "truncate"}`}>
             <span className="font-medium">{title}</span>
             <span className="ml-1.5 text-xs text-muted-foreground">{subtitle}</span>
             {contextLine != null && <span className="ml-1.5 text-xs text-sky-700 dark:text-sky-300">{contextLine}</span>}
@@ -711,10 +714,12 @@ function EntryCardLayout({
   }
 
   const row = (
-    <CardContent className="flex items-center gap-3 p-3">
-      {view === "comfortable" && thumb("h-16 w-16")}
+    <CardContent className="p-3">
+    <div className="flex items-center gap-1.5 sm:gap-3">
+      {/* On a phone the photo would leave the name a few pixels: drop it there. */}
+      {view === "comfortable" && !wrapTitle && <div className="hidden sm:block">{thumb("h-16 w-16")}</div>}
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{title}</p>
+        <p className={`text-sm font-medium ${wrapTitle ? "whitespace-pre-wrap break-words" : "truncate"}`}>{title}</p>
         <div className="flex flex-wrap items-center gap-1.5">
           <p className="text-xs text-muted-foreground">{subtitle}</p>
           {isBudgeted && (
@@ -724,9 +729,6 @@ function EntryCardLayout({
           )}
           {badges}
         </div>
-        {contextLine != null && (
-          <p className="mt-0.5 text-xs text-sky-700 dark:text-sky-300">{contextLine}</p>
-        )}
         {hasNotes && (
           <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground italic">
             <MessageSquare className="mt-0.5 h-3 w-3 shrink-0" />
@@ -749,10 +751,12 @@ function EntryCardLayout({
           {isBudgeted ? <Utensils className="h-3.5 w-3.5" /> : <CalendarCheck className="h-3.5 w-3.5" />}
         </Button>
       )}
-      <div className="text-right text-xs">
-        <p className="font-medium text-primary">{Math.round(calories)} kcal</p>
-        <p className="text-muted-foreground">{formatNumber(protein)}g prot</p>
-      </div>
+      {!wrapTitle && (
+        <div className="text-right text-xs">
+          <p className="font-medium text-primary">{Math.round(calories)} kcal</p>
+          <p className="text-muted-foreground">{formatNumber(protein)}g prot</p>
+        </div>
+      )}
       {!isLocked && <EntryActionsMenu onAddAbove={onAddAbove} onAddBelow={onAddBelow} />}
       {!isLocked && (
         <Button
@@ -768,6 +772,10 @@ function EntryCardLayout({
           <Trash2 className="h-3.5 w-3.5 text-destructive" />
         </Button>
       )}
+    </div>
+    {contextLine != null && (
+      <p className="mt-1 text-xs text-sky-700 dark:text-sky-300">{contextLine}</p>
+    )}
     </CardContent>
   );
 
@@ -1325,8 +1333,9 @@ export function QuickAddEntryCard({ item, view, isLocked, editRequestNonce, onAd
       onRemove={onRemove}
       imageUrl={null}
       imageAlt={item.name}
-      placeholder="QA"
+      placeholder={item.freeText === true ? "✎" : "QA"}
       title={item.name}
+      wrapTitle={item.freeText === true}
       subtitle={item.freeText === true ? "Text" : "Quick add"}
       badges={
         !hasNutrition(item.nutrition) && (
@@ -1691,7 +1700,7 @@ function DaySignOffCard({ signOff, unestimatedCount, openRequestNonce, onSave }:
               {unestimatedCount > 0 && (
                 <p className="flex items-center gap-1 text-xs text-amber-500">
                   <AlertTriangle className="h-3 w-3 shrink-0" />
-                  {unestimatedCount} quick add{unestimatedCount === 1 ? "" : "s"} not estimated yet
+                  {unestimatedCount} entr{unestimatedCount === 1 ? "y" : "ies"} not estimated or interpreted yet
                 </p>
               )}
               <textarea
@@ -1770,7 +1779,7 @@ function DaySignOffCard({ signOff, unestimatedCount, openRequestNonce, onSave }:
         {unestimatedCount > 0 && (
           <p className="mt-1.5 flex items-center gap-1 text-xs text-amber-500">
             <AlertTriangle className="h-3 w-3 shrink-0" />
-            {unestimatedCount} quick add{unestimatedCount === 1 ? "" : "s"} not estimated yet
+            {unestimatedCount} entr{unestimatedCount === 1 ? "y" : "ies"} not estimated or interpreted yet
           </p>
         )}
         {displayNote != null && displayNote.length > 0 && (
