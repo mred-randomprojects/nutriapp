@@ -20,6 +20,7 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 | MCP read view of a day | `src/dayView.ts` |
 
 The bottom bar's big Add (`NavBar` → route `/add`, `AddPage`, key `n` in `App.tsx`; the page hides the bar) writes one to today's log: one question per screen with Save always there (Max hates modals and option dumps), dictation (`src/useDictation.ts`, the browser's Web Speech API, `es-AR`), then optional questions for when it was eaten (`eatenEarlier`) and each entry field.
+On a touch screen rows have no drag grip: a long press (350 ms, `TouchSensor` delay) anywhere on a row picks it up, and the click that follows the drop is swallowed (`SortableItem` in `DailyLog.tsx`, also used by `PlanEditor`).
 On a touch screen the log hides keyboard hints: the selection's shortcut panel shows only with `(hover:hover) and (pointer:fine)`, and `.keyboard-hint` (in `index.css`) hides inline ones.
 Free-text entries are quick adds with `freeText: true` and zero nutrition: the app logs them
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude

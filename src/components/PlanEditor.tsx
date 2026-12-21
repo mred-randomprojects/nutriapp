@@ -384,7 +384,7 @@ export function PlanEditor({ appData }: PlanEditorProps) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, {
-      activationConstraint: { delay: 200, tolerance: 6 },
+      activationConstraint: { delay: 350, tolerance: 8 },
     }),
   );
 

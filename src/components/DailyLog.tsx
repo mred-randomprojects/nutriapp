@@ -300,6 +300,27 @@ interface SortableItemProps {
   children: React.ReactNode;
 }
 
+const COARSE_POINTER_QUERY = "(hover: none) and (pointer: coarse)";
+
+/** True on a touch screen (phone, tablet), where a grip per row is clutter. */
+function useIsTouchScreen(): boolean {
+  const [isTouch, setIsTouch] = useState(
+    () => typeof window !== "undefined" && window.matchMedia(COARSE_POINTER_QUERY).matches,
+  );
+  useEffect(() => {
+    const query = window.matchMedia(COARSE_POINTER_QUERY);
+    const onChange = () => setIsTouch(query.matches);
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+  return isTouch;
+}
+
+/**
+ * A reorderable row. With a mouse it has a grip; on a touch screen there is no
+ * grip and a long press anywhere on the row picks it up (the TouchSensor's
+ * delay), so a quick tap still edits and a swipe still scrolls.
+ */
 export function SortableItem({
   item,
   isLocked,
@@ -309,6 +330,7 @@ export function SortableItem({
   onNodeRef,
   children,
 }: SortableItemProps) {
+  const isTouchScreen = useIsTouchScreen();
   const {
     attributes,
     listeners,
@@ -325,6 +347,33 @@ export function SortableItem({
     [onNodeRef, setNodeRef],
   );
 
+  // After a long-press drag the finger lifts on the card: swallow that click so
+  // it doesn't open the entry's editor.
+  const justDraggedRef = useRef(false);
+  useEffect(() => {
+    if (isDragging) {
+      justDraggedRef.current = true;
+      return;
+    }
+    if (!justDraggedRef.current) return;
+    const timer = window.setTimeout(() => {
+      justDraggedRef.current = false;
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [isDragging]);
+
+  // Only the touch listener goes on the whole row: the pointer listener would
+  // start a drag on any 5 px swipe and steal the page's scroll.
+  const startTouchDrag = listeners?.onTouchStart;
+  const rowDragListeners =
+    isTouchScreen && !isLocked && startTouchDrag
+      ? {
+          onTouchStart: (event: React.TouchEvent<HTMLDivElement>) => {
+            startTouchDrag(event);
+          },
+        }
+      : undefined;
+
   return (
     <div
       ref={setCombinedNodeRef}
@@ -332,17 +381,27 @@ export function SortableItem({
         isSelected ? "bg-primary/5 ring-1 ring-primary/35" : ""
       } ${isFocused ? "ring-2 ring-primary" : ""} ${
         isDragging ? "z-10 opacity-50" : ""
+      } ${
+        rowDragListeners ? "select-none [-webkit-touch-callout:none]" : ""
       }`}
       data-selected={isSelected ? "true" : undefined}
       tabIndex={isFocused ? 0 : -1}
       onFocus={onSelect}
       onMouseDown={onSelect}
+      onClickCapture={(event) => {
+        if (!justDraggedRef.current) return;
+        justDraggedRef.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onContextMenu={rowDragListeners ? (event) => event.preventDefault() : undefined}
+      {...rowDragListeners}
       style={{
         transform: CSS.Transform.toString(transform),
         transition: transition ?? undefined,
       }}
     >
-      {!isLocked && (
+      {!isLocked && !isTouchScreen && (
         <button
           className="touch-none p-1 text-muted-foreground"
           aria-label="Drag to reorder"
@@ -1948,8 +2007,9 @@ export function DailyLog({ appData }: DailyLogProps) {
   const nextEditEntryRequestNonce = useRef(0);
   const hasUnsavedChanges = useHasUnsavedChanges();
 
+  // Long press to pick up a row on the phone: long enough that a tap edits.
   const touchSensor = useSensor(TouchSensor, {
-    activationConstraint: { delay: 200, tolerance: 5 },
+    activationConstraint: { delay: 350, tolerance: 8 },
   });
   const pointerSensor = useSensor(PointerSensor, {
     activationConstraint: { distance: 5 },
