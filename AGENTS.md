@@ -19,7 +19,8 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 | MCP writers on the raw Firestore REST tree | `src/addEntry.ts` (quick add, `addEntryMeta`), `src/foodsEdit.ts`, `src/estimateEntry.ts` |
 | MCP read view of a day | `src/dayView.ts` |
 
-The bottom bar's big Add (`NavBar` → `QuickTextDialog`, key `n` in `App.tsx`) writes one to today's log.
+The bottom bar's big Add (`NavBar` → `AddComposer`, key `n` in `App.tsx`) writes one to today's log: a docked panel, not a modal, with dictation (`src/useDictation.ts`, the browser's Web Speech API, `es-AR`) and a "More" level for when it was eaten (`eatenEarlier`) and the entry fields.
+On a touch screen the log hides keyboard hints: the selection's shortcut panel shows only with `(hover:hover) and (pointer:fine)`, and `.keyboard-hint` (in `index.css`) hides inline ones.
 Free-text entries are quick adds with `freeText: true` and zero nutrition: the app logs them
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
 interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.
