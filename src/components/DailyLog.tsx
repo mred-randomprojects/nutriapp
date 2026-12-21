@@ -58,7 +58,7 @@ import {
   type EntryView,
 } from "../entryView";
 import { Button } from "./ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { Card, CardContent } from "./ui/card";
 import { Badge } from "./ui/badge";
 import { Input } from "./ui/input";
 import {
@@ -558,6 +558,7 @@ interface DailyTotalsCardProps {
 }
 
 function DailyTotalsCard({ totals, budgetedTotals, goals, schedule, isSelectedDayToday }: DailyTotalsCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const fraction = isSelectedDayToday
     ? getTimeBudgetFraction(new Date(), schedule)
     : 1;
@@ -576,39 +577,90 @@ function DailyTotalsCard({ totals, budgetedTotals, goals, schedule, isSelectedDa
   const budgetSatFat = satFatDailyGrams != null ? satFatDailyGrams * fraction : null;
   const expectedTotals = addNutritionValues(totals, budgetedTotals);
 
+  const metrics: ReadonlyArray<{
+    key: string;
+    actual: number;
+    budget: number | null;
+    dailyGoal: number | null;
+    unit: string;
+    label: string;
+    short: string;
+    kind: MetricKind;
+    overTolerance: number;
+  }> = [
+    { key: "kcal", actual: totals.calories, budget: budgetCalories, dailyGoal: goals?.calories ?? null, unit: "kcal", label: "kcal", short: "kcal", kind: "limit", overTolerance: KCAL_OVER_TOLERANCE },
+    { key: "protein", actual: totals.protein, budget: budgetProtein, dailyGoal: goals?.protein ?? null, unit: "g", label: "Protein", short: "prot", kind: "minimum", overTolerance: 0 },
+    { key: "satfat", actual: totals.saturatedFat, budget: budgetSatFat, dailyGoal: satFatDailyGrams, unit: "g", label: "Sat. Fat", short: "sat", kind: "limit", overTolerance: 0 },
+    { key: "fiber", actual: totals.fiber, budget: budgetFiber, dailyGoal: goals?.fiber ?? null, unit: "g", label: "Fiber", short: "fib", kind: "target", overTolerance: 0 },
+  ];
+
+  // One line: each value in its goal's color. Tapping it opens the budgets,
+  // bars and the planned/expected totals.
   return (
-    <Card className="mb-4">
-      <CardHeader>
-        <CardTitle>Daily Totals</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="grid grid-cols-4 gap-2 text-center">
-          <MetricCell actual={totals.calories} budget={budgetCalories} dailyGoal={goals?.calories ?? null} unit="kcal" label="kcal" overTolerance={KCAL_OVER_TOLERANCE} />
-          <MetricCell actual={totals.protein} budget={budgetProtein} dailyGoal={goals?.protein ?? null} unit="g" label="Protein" kind="minimum" />
-          <MetricCell actual={totals.saturatedFat} budget={budgetSatFat} dailyGoal={satFatDailyGrams} unit="g" label="Sat. Fat" />
-          <MetricCell actual={totals.fiber} budget={budgetFiber} dailyGoal={goals?.fiber ?? null} unit="g" label="Fiber" kind="target" />
-        </div>
+    <Card className="mb-3">
+      <button
+        type="button"
+        className="flex w-full items-baseline justify-between gap-2 px-3 py-2 text-left"
+        aria-expanded={expanded}
+        aria-label={expanded ? "Hide daily totals detail" : "Show daily totals detail"}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        {metrics.map((metric) => {
+          const tone = metric.budget != null && metric.budget > 0
+            ? metricTone(metric.actual, metric.budget, metric.kind, metric.overTolerance)
+            : null;
+          return (
+            <span key={metric.key} className="whitespace-nowrap">
+              <span className={`text-base font-bold ${tone != null ? TONE_TEXT[tone] : ""}`}>
+                {Math.round(metric.actual)}
+                {metric.unit !== "kcal" ? "g" : ""}
+              </span>
+              <span className="ml-0.5 text-[11px] text-muted-foreground">{metric.short}</span>
+            </span>
+          );
+        })}
         {hasNutrition(budgetedTotals) && (
-          <div className="mt-3 space-y-2">
-            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-medium">Budgeted</span>
-                <span className="text-right">
-                  {Math.round(budgetedTotals.calories)} kcal · {formatNumber(budgetedTotals.protein)}g protein · {formatNumber(budgetedTotals.saturatedFat)}g sat fat · {formatNumber(budgetedTotals.fiber)}g fiber
-                </span>
-              </div>
-            </div>
-            <div className="rounded-md border border-primary/25 bg-primary/10 px-3 py-2 text-xs text-primary">
-              <div className="flex items-center justify-between gap-3">
-                <span className="font-medium">Expected Daily Totals</span>
-                <span className="text-right">
-                  {Math.round(expectedTotals.calories)} kcal · {formatNumber(expectedTotals.protein)}g protein · {formatNumber(expectedTotals.saturatedFat)}g sat fat · {formatNumber(expectedTotals.fiber)}g fiber
-                </span>
-              </div>
-            </div>
-          </div>
+          <span className="h-1.5 w-1.5 shrink-0 self-center rounded-full bg-amber-500" title="Has planned entries" />
         )}
-      </CardContent>
+      </button>
+      {expanded && (
+        <CardContent className="px-3 pb-3 pt-0">
+          <div className="grid grid-cols-4 gap-2 text-center">
+            {metrics.map((metric) => (
+              <MetricCell
+                key={metric.key}
+                actual={metric.actual}
+                budget={metric.budget}
+                dailyGoal={metric.dailyGoal}
+                unit={metric.unit}
+                label={metric.label}
+                kind={metric.kind}
+                overTolerance={metric.overTolerance}
+              />
+            ))}
+          </div>
+          {hasNutrition(budgetedTotals) && (
+            <div className="mt-3 space-y-2">
+              <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-medium">Budgeted</span>
+                  <span className="text-right">
+                    {Math.round(budgetedTotals.calories)} kcal · {formatNumber(budgetedTotals.protein)}g protein · {formatNumber(budgetedTotals.saturatedFat)}g sat fat · {formatNumber(budgetedTotals.fiber)}g fiber
+                  </span>
+                </div>
+              </div>
+              <div className="rounded-md border border-primary/25 bg-primary/10 px-3 py-2 text-xs text-primary">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="font-medium">Expected Daily Totals</span>
+                  <span className="text-right">
+                    {Math.round(expectedTotals.calories)} kcal · {formatNumber(expectedTotals.protein)}g protein · {formatNumber(expectedTotals.saturatedFat)}g sat fat · {formatNumber(expectedTotals.fiber)}g fiber
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      )}
     </Card>
   );
 }
@@ -1338,11 +1390,18 @@ export function QuickAddEntryCard({ item, view, isLocked, editRequestNonce, onAd
       wrapTitle={item.freeText === true}
       subtitle={item.freeText === true ? "Text" : "Quick add"}
       badges={
-        !hasNutrition(item.nutrition) && (
-          <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-            {item.freeText === true ? "To interpret" : "Not estimated"}
-          </Badge>
-        )
+        <>
+          {!hasNutrition(item.nutrition) && (
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+              {item.freeText === true ? "To interpret" : "Not estimated"}
+            </Badge>
+          )}
+          {item.eatenEarlier === true && (
+            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+              Eaten earlier
+            </Badge>
+          )}
+        </>
       }
       notes={item.notes}
       contextLine={contextLine(entryFields, item.context)}
@@ -1494,39 +1553,36 @@ function WeightInput({
     : null;
   const displayWeightNotes = weightNotes?.trim();
 
+  // One line: the weight, the expected one with the difference, the note cut short.
   return (
     <Card
-      className={`mb-4 transition-colors ${isLocked ? "" : "cursor-pointer hover:bg-accent/50"}`}
+      className={`mb-3 transition-colors ${isLocked ? "" : "cursor-pointer hover:bg-accent/50"}`}
       onClick={isLocked ? undefined : startEditing}
     >
-      <CardContent className="p-3">
-        <div className="flex items-center gap-2">
-          <Weight className="h-4 w-4 shrink-0 text-muted-foreground" />
-          <span className="text-sm text-muted-foreground">Weight</span>
-          {weightKg != null ? (
-            <span className="ml-auto text-sm font-medium">{weightKg} kg</span>
-          ) : (
-            <span className="ml-auto text-xs text-muted-foreground">
-              {isLocked ? "—" : "Tap to log"}
-            </span>
-          )}
-        </div>
+      <CardContent className="flex items-center gap-2 px-3 py-2 text-sm">
+        <Weight className="h-4 w-4 shrink-0 text-muted-foreground" />
+        {weightKg != null ? (
+          <span className="shrink-0 font-medium">{weightKg} kg</span>
+        ) : (
+          <span className="shrink-0 text-xs text-muted-foreground">
+            {isLocked ? "No weight" : "Log weight"}
+          </span>
+        )}
         {expectedWeightKg != null && (
-          <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <TrendingDown className="h-3 w-3 shrink-0" />
-            <span>Expected: {expectedWeightKg.toFixed(1)} kg</span>
+          <span className="flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
+            <TrendingDown className="h-3 w-3" />
+            {expectedWeightKg.toFixed(1)}
             {delta != null && (
-              <span className={`ml-auto font-medium ${delta > 0 ? "text-red-500" : "text-emerald-600"}`}>
-                {delta > 0 ? "+" : ""}{delta.toFixed(1)} kg
+              <span className={`font-medium ${delta > 0 ? "text-red-500" : "text-emerald-600"}`}>
+                {delta > 0 ? "+" : ""}{delta.toFixed(1)}
               </span>
             )}
-          </div>
+          </span>
         )}
         {displayWeightNotes != null && displayWeightNotes.length > 0 && (
-          <p className="mt-1.5 flex items-start gap-1 text-xs text-muted-foreground italic">
-            <MessageSquare className="mt-0.5 h-3 w-3 shrink-0" />
-            <span className="line-clamp-2">{displayWeightNotes}</span>
-          </p>
+          <span className="min-w-0 truncate text-xs italic text-muted-foreground" title={displayWeightNotes}>
+            {displayWeightNotes}
+          </span>
         )}
       </CardContent>
     </Card>
@@ -1772,7 +1828,7 @@ function DaySignOffCard({ signOff, unestimatedCount, openRequestNonce, onSave }:
             </span>
           ) : (
             <span className="ml-auto text-xs text-muted-foreground">
-              Not signed off · <kbd className="font-mono">S</kbd>
+              Not signed off<span className="keyboard-hint"> · <kbd className="font-mono">S</kbd></span>
             </span>
           )}
         </div>
@@ -1813,7 +1869,7 @@ function EntryShortcutPanel({ selectedCount }: EntryShortcutPanelProps) {
   ];
 
   return (
-    <div className="fixed bottom-20 left-1/2 z-40 w-[min(calc(100vw-2rem),44rem)] -translate-x-1/2 rounded-lg border bg-card/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
+    <div className="fixed bottom-20 left-1/2 z-40 hidden w-[min(calc(100vw-2rem),44rem)] [@media(hover:hover)_and_(pointer:fine)]:block -translate-x-1/2 rounded-lg border bg-card/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
         <span className="font-medium text-foreground">
           {selectedCount} {rowLabel} selected
@@ -2735,8 +2791,9 @@ export function DailyLog({ appData }: DailyLogProps) {
       />
 
       {/* Entries list */}
-      <div className="mb-4 space-y-3">
-        <div className="flex items-center justify-center gap-1">
+      {/* One row: the title and view on the left, the day's actions (icons on a phone) on the right. */}
+      <div className="mb-3 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1">
           <h2 className="font-semibold">Entries</h2>
           {sectionSubtotals.size > 0 && (
             <Button
@@ -2782,17 +2839,18 @@ export function DailyLog({ appData }: DailyLogProps) {
             })}
           </div>
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2">
+        <div className="flex items-center gap-1.5">
           <div className="relative" ref={copyMenuRef}>
             <div className="flex">
               <Button
                 size="sm"
                 variant="outline"
-                className="rounded-r-none border-r-0"
+                className="rounded-r-none border-r-0 px-2 sm:px-3"
+                aria-label="Copy this day"
                 onClick={() => void writeToClipboard(copyThisDayMarkdown, "Copied this day")}
               >
-                <Copy className="mr-1 h-4 w-4" />
-                Copy this day
+                <Copy className="h-4 w-4 sm:mr-1" />
+                <span className="hidden sm:inline">Copy this day</span>
               </Button>
               <Button
                 size="sm"
@@ -2815,11 +2873,10 @@ export function DailyLog({ appData }: DailyLogProps) {
               </div>
             )}
           </div>
-          {copyFeedback != null && (
-            <span className="text-xs text-muted-foreground">{copyFeedback}</span>
-          )}
-          {planFeedback != null && (
-            <span className="text-xs text-muted-foreground">{planFeedback}</span>
+          {(copyFeedback ?? planFeedback) != null && (
+            <span className="fixed left-1/2 top-3 z-50 -translate-x-1/2 rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow">
+              {copyFeedback ?? planFeedback}
+            </span>
           )}
         {!isLocked && (
         <>
@@ -2827,11 +2884,13 @@ export function DailyLog({ appData }: DailyLogProps) {
             <Button
               size="sm"
               variant="outline"
+              className="px-2 sm:px-3"
+              aria-label="Plans"
               onClick={() => setPlanMenuOpen(!planMenuOpen)}
             >
-              <CalendarDays className="mr-1 h-4 w-4" />
-              Plan
-              <ChevronDown className="ml-1 h-3.5 w-3.5" />
+              <CalendarDays className="h-4 w-4 sm:mr-1" />
+              <span className="hidden sm:inline">Plan</span>
+              <ChevronDown className="ml-0.5 h-3.5 w-3.5 sm:ml-1" />
             </Button>
             {planMenuOpen && (
               <div className="absolute right-0 z-10 mt-1 w-72 rounded-lg border bg-popover p-2 shadow-lg">
@@ -2890,21 +2949,9 @@ export function DailyLog({ appData }: DailyLogProps) {
               </div>
             )}
           </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={dayLog == null || dayLog.entries.length === 0}
-            onClick={() => {
-              setPlanName("");
-              setSavePlanDialogOpen(true);
-            }}
-          >
-            <Save className="mr-1 h-4 w-4" />
-            Save Plan
-          </Button>
-          <Button size="sm" onClick={() => openAddEntry()}>
-            <Plus className="mr-1 h-4 w-4" />
-            Add
+          <Button size="sm" variant="outline" className="px-2 sm:px-3" aria-label="Add a food" onClick={() => openAddEntry()}>
+            <Plus className="h-4 w-4 sm:mr-1" />
+            <span className="hidden sm:inline">Add food</span>
           </Button>
         </>
         )}
@@ -3276,6 +3323,7 @@ export function DailyLog({ appData }: DailyLogProps) {
                 context: item.context,
                 loggedAt: item.loggedAt,
                 freeText: item.freeText,
+                eatenEarlier: item.eatenEarlier,
               },
               insertIndex,
             );

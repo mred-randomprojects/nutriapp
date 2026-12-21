@@ -57,3 +57,10 @@ input[type="number"]::-webkit-outer-spin-button {
 input[type="number"] {
   -moz-appearance: textfield;
 }
+
+/* Keyboard hints mean nothing on a touch screen (no hover, coarse pointer). */
+@media (hover: none) {
+  .keyboard-hint {
+    display: none !important;
+  }
+}
