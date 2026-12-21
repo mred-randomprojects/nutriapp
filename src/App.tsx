@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { useAppData } from "./useAppData";
 import { AuthProvider, useAuth } from "./auth";
 import { NavBar } from "./components/NavBar";
-import { AddComposer } from "./components/AddComposer";
+import { AddPage } from "./components/AddPage";
 import { FoodList } from "./components/FoodList";
 import { FoodForm } from "./components/FoodForm";
 import { DailyLog } from "./components/DailyLog";
@@ -86,8 +86,8 @@ function AuthenticatedApp({ uid }: { uid: string }) {
   const appData = useAppData(uid);
   const navigate = useNavigate();
   const location = useLocation();
+  const onAddPage = location.pathname === "/add";
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [quickTextOpen, setQuickTextOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // The footer above the nav (storage bar, its warning, the sync error) grows
   // and shrinks; the page reserves its height so nothing ends up under it.
@@ -121,7 +121,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
     { id: "nav-profiles", title: "Go to Profiles", section: "Go to", keywords: "books switch", hint: "5", run: () => navigate("/profiles") },
     { id: "nav-account", title: "Go to Account", section: "Go to", keywords: "settings sign out", hint: "6", run: () => navigate("/account") },
     { id: "act-today", title: "Jump to today", section: "Actions", keywords: "log date now", run: () => navigate(todayLogPath()) },
-    { id: "act-quick-text", title: "Write what you ate", section: "Actions", keywords: "add log text note meal", hint: "N", run: () => setQuickTextOpen(true) },
+    { id: "act-quick-text", title: "Write what you ate", section: "Actions", keywords: "add log text note meal", hint: "N", run: () => navigate("/add") },
     { id: "act-add-food", title: "Add a new food", section: "Actions", keywords: "create new food", run: () => navigate("/foods/new") },
     { id: "act-history", title: "Open change history", section: "Actions", keywords: "undo timeline redo", run: () => setHistoryOpen(true) },
     { id: "act-backup", title: "Download backup (JSON)", section: "Actions", keywords: "export save file json", run: () => downloadBackup(appData.data) },
@@ -226,7 +226,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
 
       if (event.key === "n" || event.key === "N") {
         event.preventDefault();
-        setQuickTextOpen(true);
+        navigate("/add");
         return;
       }
 
@@ -255,7 +255,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
     <div
       className="mx-auto min-h-dvh max-w-lg"
       // 4rem of nav, the footer on top of it, and a gap.
-      style={{ paddingBottom: `calc(4rem + ${footerHeight}px + 1rem)` }}
+      style={onAddPage ? undefined : { paddingBottom: `calc(4rem + ${footerHeight}px + 1rem)` }}
     >
       <Routes>
         <Route path="/" element={<Navigate to={todayLogPath()} replace />} />
@@ -296,6 +296,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
           element={<ProfileManager appData={appData} />}
         />
         <Route path="/account" element={<AccountPage appData={appData} />} />
+        <Route path="/add" element={<AddPage appData={appData} />} />
       </Routes>
 
       {appData.storageError != null && (
@@ -320,6 +321,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
 
       <div
         ref={footerRef}
+        hidden={onAddPage}
         className="fixed bottom-16 left-1/2 w-full max-w-lg -translate-x-1/2 px-4"
       >
         {/* A passing toast: floats over the page rather than taking room. */}
@@ -370,9 +372,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
         onUndoTo={appData.undoTo}
       />
 
-      <AddComposer open={quickTextOpen} onOpenChange={setQuickTextOpen} appData={appData} />
-
-      <NavBar onAdd={() => setQuickTextOpen(true)} />
+      {!onAddPage && <NavBar onAdd={() => navigate("/add")} />}
     </div>
   );
 }
