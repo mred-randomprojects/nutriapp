@@ -37,6 +37,8 @@ export interface DayViewEntry {
   context: string | null;
   /** When the entry was added, ISO; absent on entries from before it was recorded. */
   loggedAt: string | null;
+  /** Eaten before it was logged, so loggedAt is not when it was eaten. */
+  eatenEarlier: boolean;
 }
 
 export interface DayView {
@@ -91,6 +93,7 @@ export function dayView(doc: FsDocument, profileName: string, date: string): Day
         notes: item.notes ?? null,
         context: contextLine(profile.entryFields, item.context),
         loggedAt: item.loggedAt ?? null,
+        eatenEarlier: item.eatenEarlier === true,
       });
       continue;
     }
@@ -106,6 +109,7 @@ export function dayView(doc: FsDocument, profileName: string, date: string): Day
       notes: item.notes ?? null,
       context: contextLine(profile.entryFields, item.context),
       loggedAt: item.loggedAt ?? null,
+      eatenEarlier: false,
     });
   }
 

@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { useAppData } from "./useAppData";
 import { AuthProvider, useAuth } from "./auth";
 import { NavBar } from "./components/NavBar";
-import { QuickTextDialog } from "./components/QuickTextDialog";
+import { AddComposer } from "./components/AddComposer";
 import { FoodList } from "./components/FoodList";
 import { FoodForm } from "./components/FoodForm";
 import { DailyLog } from "./components/DailyLog";
@@ -370,7 +370,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
         onUndoTo={appData.undoTo}
       />
 
-      <QuickTextDialog open={quickTextOpen} onOpenChange={setQuickTextOpen} appData={appData} />
+      <AddComposer open={quickTextOpen} onOpenChange={setQuickTextOpen} appData={appData} />
 
       <NavBar onAdd={() => setQuickTextOpen(true)} />
     </div>

@@ -103,6 +103,11 @@ export interface QuickAddEntry {
    * MCP server. Its nutrition stays zero until then.
    */
   freeText?: boolean;
+  /**
+   * Eaten some time before it was logged (forgotten, written down later), so
+   * `loggedAt` is not when it was eaten. Set from the bottom bar's Add.
+   */
+  eatenEarlier?: boolean;
 }
 
 /**

@@ -352,7 +352,10 @@ function renderDay(day: DayView): string {
     const values = e.kind === "text" ? "to interpret" : e.nutrition != null ? fmt(e.nutrition) : "nutrition unknown";
     lines.push(`- ${e.name}${amount}: ${values} [${tags}] id=${e.id}`);
     if (e.context != null) lines.push(`  fields: ${e.context}`);
-    if (e.loggedAt != null) lines.push(`  logged at: ${localDateTime(e.loggedAt)}`);
+    if (e.loggedAt != null) {
+      const late = e.eatenEarlier ? " (eaten earlier, logged late)" : "";
+      lines.push(`  logged at: ${localDateTime(e.loggedAt)}${late}`);
+    }
     if (e.notes != null) lines.push(`  notes: ${e.notes}`);
   }
   const empty = day.sections.filter((s) => !sectionsShown.has(s));
