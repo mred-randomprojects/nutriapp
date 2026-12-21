@@ -65,7 +65,7 @@ export function NavBar({ onAdd }: NavBarProps) {
             <div key="add" className="flex flex-1 items-start justify-center">
               <button
                 onClick={onAdd}
-                aria-label="Add: write what you ate (N)"
+                aria-label="Add: write what you ate (N, or Space on the log)"
                 className="-mt-5 flex h-16 w-16 flex-col items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-card"
               >
                 <Plus className="h-7 w-7" />

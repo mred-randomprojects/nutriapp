@@ -166,7 +166,8 @@ function isToday(date: Date): boolean {
   return formatDate(date) === formatDate(new Date());
 }
 
-function isAddEntryShortcut(event: KeyboardEvent): boolean {
+/** `Space`: the big Add (`/add`, always today's log). The Add dialog is `a`. */
+function isWriteWhatYouAteShortcut(event: KeyboardEvent): boolean {
   return (
     event.code === "Space" ||
     event.key === " " ||
@@ -1917,6 +1918,7 @@ function EntryShortcutPanel({ selectedCount }: EntryShortcutPanelProps) {
   const shortcuts = [
     { keys: "Enter", label: "Edit" },
     { keys: "A", label: "Add below" },
+    { keys: "Space", label: "Write what you ate" },
     { keys: "M/B", label: "Budget" },
     { keys: "Del", label: "Delete" },
     { keys: "Option ↑/↓", label: "Move" },
@@ -2417,10 +2419,9 @@ export function DailyLog({ appData }: DailyLogProps) {
 
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (isAddEntryShortcut(e)) {
+      if (isWriteWhatYouAteShortcut(e)) {
         if (
           activeProfile == null ||
-          isLocked ||
           addDialogOpen ||
           savePlanDialogOpen ||
           savePlanDiscardOpen ||
@@ -2434,7 +2435,7 @@ export function DailyLog({ appData }: DailyLogProps) {
 
         e.preventDefault();
         if (!e.repeat) {
-          openAddEntry();
+          navigate("/add");
         }
         return;
       }
@@ -2497,9 +2498,8 @@ export function DailyLog({ appData }: DailyLogProps) {
     duplicateSelectedEntries,
     goToToday,
     hasUnsavedChanges,
-    isLocked,
+    navigate,
     navigateToDate,
-    openAddEntry,
     pasteEntries,
     pendingDelete,
     planMenuOpen,

@@ -58,7 +58,8 @@ Global
 
 Daily log
 - `↑ / ↓` select entry · `Shift+↑/↓` extend · `Alt+↑/↓` move entry
-- `Enter` edit · `Delete`/`Backspace` delete · `a` add below · `m`/`b` toggle budgeted
+- `Enter` edit · `Delete`/`Backspace` delete · `m`/`b` toggle budgeted
+- `Space` write what you ate (the big Add, same as `n`: always today's log, whatever day is open) · `a` the Add dialog: below the focused row, or at the end with none
 - `⌘C` copy rows (a collapsed section brings its rows) · `⌘V` paste below the focused row, or at the end · `⌘D` duplicate (a locked day says so: `e` unlocks it)
 - `t` jump to today · `← / →` previous / next day · `?` shortcuts panel · `Esc` clear selection
 - `v` cycle the entry view: Compact (one line each) / Comfortable / Gallery (large photos); also the three buttons beside "Entries"
