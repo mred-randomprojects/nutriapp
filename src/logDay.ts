@@ -1,4 +1,4 @@
-import { format, subDays } from "date-fns";
+import { format, isValid, parseISO, subDays } from "date-fns";
 
 /**
  * The hour (local) a day of the log starts. What is eaten after midnight and
@@ -14,4 +14,20 @@ export function currentLogDay(now: Date = new Date()): Date {
 /** `currentLogDay` as the `yyyy-MM-dd` key day logs are stored under. */
 export function currentLogDayKey(now: Date = new Date()): string {
   return format(currentLogDay(now), "yyyy-MM-dd");
+}
+
+/** `value` when it is a real `yyyy-MM-dd` day, else null. */
+export function validDayKey(value: string | undefined): string | null {
+  if (value == null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = parseISO(value);
+  return isValid(parsed) && format(parsed, "yyyy-MM-dd") === value ? value : null;
+}
+
+/**
+ * Where the big Add opens from `pathname`: on a day of the log it writes to
+ * that day, the one being looked at; from any other page, to today's.
+ */
+export function addPathFrom(pathname: string): string {
+  const day = validDayKey(/^\/log\/([^/]+)$/.exec(pathname)?.[1]);
+  return day == null ? "/add" : `/add/${day}`;
 }

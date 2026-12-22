@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { currentLogDayKey } from "./logDay";
+import { addPathFrom, currentLogDayKey } from "./logDay";
 import { useAppData } from "./useAppData";
 import { AuthProvider, useAuth } from "./auth";
 import { NavBar } from "./components/NavBar";
@@ -86,7 +86,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
   const appData = useAppData(uid);
   const navigate = useNavigate();
   const location = useLocation();
-  const onAddPage = location.pathname === "/add";
+  const onAddPage = location.pathname === "/add" || location.pathname.startsWith("/add/");
   const [historyOpen, setHistoryOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   // The footer above the nav (storage bar, its warning, the sync error) grows
@@ -115,7 +115,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
 
   // Already there: a second copy in the history would trap `Esc`.
   function openAdd() {
-    if (!onAddPage) navigate("/add");
+    if (!onAddPage) navigate(addPathFrom(location.pathname));
   }
 
   const commands: Command[] = [
@@ -232,7 +232,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
       if (event.key === "n" || event.key === "N") {
         event.preventDefault();
         // Already there: a second copy in the history would trap `Esc`.
-        if (location.pathname !== "/add") navigate("/add");
+        if (!onAddPage) navigate(addPathFrom(location.pathname));
         return;
       }
 
@@ -255,7 +255,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
 
     window.addEventListener("keydown", handleKeydown);
     return () => window.removeEventListener("keydown", handleKeydown);
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, onAddPage]);
 
   return (
     <div
@@ -302,7 +302,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
           element={<ProfileManager appData={appData} />}
         />
         <Route path="/account" element={<AccountPage appData={appData} />} />
-        <Route path="/add" element={<AddPage appData={appData} />} />
+        <Route path="/add/:date?" element={<AddPage appData={appData} />} />
       </Routes>
 
       {appData.storageError != null && (

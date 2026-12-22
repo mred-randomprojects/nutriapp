@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { currentLogDayKey } from "../logDay";
+import { useNavigate, useParams } from "react-router-dom";
+import { format, parseISO } from "date-fns";
+import { currentLogDayKey, validDayKey } from "../logDay";
 import { ChevronLeft, ChevronRight, Mic, Square, X } from "lucide-react";
 import type { AppDataHandle } from "../appDataType";
-import type { EntryContext, EntryFieldDef, ProfileId } from "../types";
+import type { EntryFieldDef, ProfileId } from "../types";
 import { cleanContext, localTime } from "../entryFields";
 import { handleFormEscapeCancel } from "../formEscapeCancel";
 import { useDictation } from "../useDictation";
@@ -15,43 +16,54 @@ import { cn } from "@/lib/utils";
 /** Dictation language: Max says what he ate in Spanish. */
 const DICTATION_LANG = "es-AR";
 
-type When = "now" | "earlier";
 type Answer = string | boolean | undefined;
 
 interface Draft {
   text: string;
-  when: When;
+  /** Not said unless asked for: plain Save claims no time. */
+  when?: "now" | "earlier";
+  /** `HH:MM` it was eaten; stamped by "just now", typed for "before". */
+  time: string;
   answers: Record<string, Answer>;
 }
 
-const EMPTY_DRAFT: Draft = { text: "", when: "now", answers: {} };
+const EMPTY_DRAFT: Draft = { text: "", time: "", answers: {} };
 
 /**
- * The draft outlives the page within the session: leaving and coming back
- * (the ×, `Esc`, another tab) finds what was written still there.
+ * What was written outlives the page within the session: leaving and coming
+ * back (the ×, `Esc`, another tab) finds it still there. Only the text: a time
+ * or an answer from before must not slip into a plain Save.
  */
-let keptDraft: Draft = EMPTY_DRAFT;
+let keptText = "";
 
 type Step =
   | { kind: "what" }
-  | { kind: "when" }
+  | { kind: "time" }
   | { kind: "field"; field: EntryFieldDef };
 
 /**
- * The bottom bar's Add, as a page of its own (`/add`): one question at a
- * time, and Save always there, so the shortest path is write it and Save.
- * First "What did you eat?" (typed or dictated); "Next" only if you want to
- * say more: when (now, or earlier and forgotten), then each of the profile's
- * entry fields, one per screen. Tapping an answer moves on by itself.
- * Saved as a free-text entry at the end of today's log, to interpret later.
+ * The bottom bar's Add, as a page of its own (`/add`, `/add/:date`): write
+ * what you ate, and Save. That entry carries no time. Saying more is optional
+ * and one thing at a time: "Ate it just now" stamps the time, "Ate it before"
+ * asks for it, and both go on to the profile's entry fields, one per screen
+ * (the yes/no ones first: one tap each), with Save on every one.
  *
- * Keys: `Enter` saves (`Shift+Enter` breaks the line), `⌘Enter` saves from
- * anywhere, `Esc` goes back a question, and from the first one returns to the page Add was opened from.
+ * It writes to the day in the URL, the one being looked at when Add was
+ * opened, or to today's log when opened from another page.
+ *
+ * Keys: `Enter` saves (`Shift+Enter` breaks the line), `y` / `n` answer a
+ * yes/no question, `Esc` goes back a question, and from the first one returns
+ * to the page Add was opened from.
  */
 export function AddPage({ appData }: { appData: AppDataHandle }) {
   const navigate = useNavigate();
-  const leavePage = useLeavePage(`/log/${currentLogDayKey()}`);
-  const [draft, setDraftState] = useState<Draft>(keptDraft);
+  const { date: dateParam } = useParams<{ date?: string }>();
+  const routeDate = validDayKey(dateParam);
+  const date = routeDate ?? currentLogDayKey();
+  const isLogToday = date === currentLogDayKey();
+  const leavePage = useLeavePage(`/log/${date}`);
+  const [draft, setDraftState] = useState<Draft>(() => ({ ...EMPTY_DRAFT, text: keptText }));
+  const pageRef = useRef<HTMLDivElement>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const textBeforeDictationRef = useRef("");
@@ -59,12 +71,15 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   const profileId = appData.data.activeProfileId;
   const entryFields = appData.activeProfile?.entryFields ?? [];
   const timeFields = entryFields.filter((field) => field.kind === "time");
+  const asksTime = timeFields.length > 0;
+  const questions = [
+    ...entryFields.filter((field) => field.kind === "yesno"),
+    ...entryFields.filter((field) => field.kind === "text"),
+  ].map((field): Step => ({ kind: "field", field }));
   const steps: Step[] = [
     { kind: "what" },
-    { kind: "when" },
-    ...entryFields
-      .filter((field) => field.kind !== "time")
-      .map((field): Step => ({ kind: "field", field })),
+    ...(draft.when === "earlier" ? [{ kind: "time" } as const] : []),
+    ...questions,
   ];
   const step = steps[Math.min(stepIndex, steps.length - 1)];
   const isLast = stepIndex >= steps.length - 1;
@@ -74,7 +89,7 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   function setDraft(update: (current: Draft) => Draft) {
     setDraftState((current) => {
       const next = update(current);
-      keptDraft = next;
+      keptText = next.text;
       return next;
     });
   }
@@ -85,9 +100,12 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     setDraft((current) => ({ ...current, text }));
   });
 
+  // A tapped answer's button goes away with its question; without this the
+  // focus would go with it, and `Esc` would stop working.
   useEffect(() => {
     if (step.kind === "what") textareaRef.current?.focus();
-  }, [step.kind]);
+    else if (pageRef.current?.contains(document.activeElement) !== true) pageRef.current?.focus();
+  }, [step.kind, stepIndex]);
 
   /** Nothing saved: back to where Add was opened. */
   function leave() {
@@ -96,8 +114,13 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   }
 
   function back() {
-    if (stepIndex === 0) leave();
-    else setStepIndex(stepIndex - 1);
+    if (stepIndex === 0) {
+      leave();
+      return;
+    }
+    // On the first screen Save means "no time", so the time goes.
+    if (stepIndex === 1) setDraft((current) => ({ ...current, when: undefined, time: "" }));
+    setStepIndex(stepIndex - 1);
   }
 
   function next() {
@@ -115,28 +138,45 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     dictation.start();
   }
 
-  function entryContext(): EntryContext | undefined {
-    const filled: Record<string, Answer> = { ...draft.answers };
-    const time = draft.when === "now" ? localTime(new Date()) : "";
-    for (const field of timeFields) filled[field.id] = time.length > 0 ? time : undefined;
-    return cleanContext(entryFields, filled);
-  }
-
-  function save() {
+  function save(entry: Draft = draft) {
     if (!canSave || profileId == null) return;
     dictation.stop();
-    appData.addQuickAddEntry(profileId as ProfileId, currentLogDayKey(), {
+    const answers: Record<string, Answer> = { ...entry.answers };
+    for (const field of timeFields) answers[field.id] = entry.time;
+    appData.addQuickAddEntry(profileId as ProfileId, date, {
       type: "quick-add",
-      name: draft.text.trim(),
+      name: entry.text.trim(),
       nutrition: { calories: 0, protein: 0, saturatedFat: 0, fiber: 0 },
       freeText: true,
-      context: entryContext(),
-      eatenEarlier: draft.when === "earlier" ? true : undefined,
+      context: cleanContext(entryFields, answers),
+      // On a past day it goes without saying.
+      eatenEarlier: entry.when === "earlier" && isLogToday ? true : undefined,
       loggedAt: new Date().toISOString(),
     });
-    keptDraft = EMPTY_DRAFT;
-    // Today's log, whatever page Add was opened from: the entry is there.
-    navigate(`/log/${currentLogDayKey()}`, { replace: true });
+    keptText = "";
+    // To the day it was written to, where the entry is.
+    if (routeDate != null) leavePage();
+    else navigate(`/log/${date}`, { replace: true });
+  }
+
+  /** Stamp the time and go on to the questions; with none to ask, that's it. */
+  function ateJustNow() {
+    if (!canSave) return;
+    dictation.stop();
+    const stamped: Draft = { ...draft, when: "now", time: localTime(new Date()) };
+    if (questions.length === 0) {
+      save(stamped);
+      return;
+    }
+    setDraft(() => stamped);
+    setStepIndex(1);
+  }
+
+  function ateBefore() {
+    if (!canSave) return;
+    dictation.stop();
+    setDraft((current) => ({ ...current, when: "earlier", time: "" }));
+    setStepIndex(1);
   }
 
   /** Pick an answer and move on (or stay, on the last question). */
@@ -145,7 +185,7 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     if (!isLast) setStepIndex(stepIndex + 1);
   }
 
-  function choiceButton(label: string, selected: boolean, onClick: () => void) {
+  function choiceButton(label: string, hint: string, selected: boolean, onClick: () => void) {
     return (
       <button
         key={label}
@@ -153,13 +193,33 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
         aria-pressed={selected}
         onClick={onClick}
         className={cn(
-          "w-full rounded-xl border px-4 py-4 text-left text-lg transition-colors",
+          "flex w-full items-center justify-between rounded-xl border px-4 py-4 text-left text-lg transition-colors",
           selected ? "border-primary bg-primary/10 text-primary" : "border-input hover:bg-accent",
         )}
       >
         {label}
+        <span className="keyboard-hint text-sm text-muted-foreground">{hint}</span>
       </button>
     );
+  }
+
+  function answerYesNo(field: EntryFieldDef, answer: boolean) {
+    choose((d) => ({
+      ...d,
+      answers: { ...d.answers, [field.id]: d.answers[field.id] === answer ? undefined : answer },
+    }));
+  }
+
+  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (step.kind === "field" && step.field.kind === "yesno" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === "y" || key === "n") {
+        event.preventDefault();
+        if (!event.repeat) answerYesNo(step.field, key === "y");
+        return;
+      }
+    }
+    handleFormEscapeCancel(event, back);
   }
 
   let question: string;
@@ -212,15 +272,20 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
         )}
       </div>
     );
-  } else if (step.kind === "when") {
-    question = "When did you eat it?";
+  } else if (step.kind === "time") {
+    question = "Around what time?";
     body = (
-      <div className="space-y-3">
-        {choiceButton("Just now", draft.when === "now", () => choose((d) => ({ ...d, when: "now" })))}
-        {choiceButton("Earlier — I forgot to log it", draft.when === "earlier", () =>
-          choose((d) => ({ ...d, when: "earlier" })),
-        )}
-      </div>
+      <Input
+        type="time"
+        autoFocus
+        value={draft.time}
+        onChange={(e) => {
+          const time = e.target.value;
+          setDraft((current) => ({ ...current, time }));
+        }}
+        aria-label="Time you ate it"
+        className="h-14 rounded-xl px-4 text-lg"
+      />
     );
   } else {
     const field = step.field;
@@ -233,8 +298,8 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     body =
       field.kind === "yesno" ? (
         <div className="space-y-3">
-          {choiceButton("Yes", value === true, () => choose(setAnswer(value === true ? undefined : true)))}
-          {choiceButton("No", value === false, () => choose(setAnswer(value === false ? undefined : false)))}
+          {choiceButton("Yes", "Y", value === true, () => answerYesNo(field, true))}
+          {choiceButton("No", "N", value === false, () => answerYesNo(field, false))}
         </div>
       ) : (
         <Input
@@ -256,8 +321,10 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
 
   return (
     <div
-      className="flex min-h-dvh flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3"
-      onKeyDown={(event) => handleFormEscapeCancel(event, back)}
+      ref={pageRef}
+      tabIndex={-1}
+      className="flex min-h-dvh flex-col px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 outline-none"
+      onKeyDown={handleKeyDown}
     >
       <form
         className="flex flex-1 flex-col"
@@ -275,11 +342,10 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
           >
             {stepIndex === 0 ? <X className="h-5 w-5" /> : <ChevronLeft className="h-5 w-5" />}
           </button>
-          {stepIndex > 0 && (
-            <span className="text-xs text-muted-foreground">
-              Optional · {stepIndex} of {steps.length - 1}
-            </span>
-          )}
+          <span className={cn("text-sm", isLogToday ? "text-muted-foreground" : "font-medium text-amber-500")}>
+            {isLogToday ? "Today" : format(parseISO(date), "EEE, MMM d")}
+            {draft.time.length > 0 && `, ${draft.time}`}
+          </span>
           <span className="w-9" />
         </div>
 
@@ -294,14 +360,26 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
           <Button type="submit" className="h-14 w-full rounded-xl text-lg" disabled={!canSave}>
             Save
           </Button>
-          {!isLast && (
+          {step.kind === "what" && asksTime && (
+            <div className="flex gap-2">
+              {isLogToday && (
+                <Button type="button" variant="outline" className="h-12 flex-1 rounded-xl" disabled={!canSave} onClick={ateJustNow}>
+                  Ate it just now
+                </Button>
+              )}
+              <Button type="button" variant="outline" className="h-12 flex-1 rounded-xl" disabled={!canSave} onClick={ateBefore}>
+                {isLogToday ? "Ate it before" : "Add the time"}
+              </Button>
+            </div>
+          )}
+          {!isLast && (step.kind !== "what" || !asksTime) && (
             <button
               type="button"
               onClick={next}
               disabled={!hasText}
               className="flex w-full items-center justify-center gap-1 py-2 text-sm text-muted-foreground hover:text-foreground disabled:opacity-40"
             >
-              {step.kind === "what" ? "Add when you ate it" : "Next question"}
+              Next question
               <ChevronRight className="h-4 w-4" />
             </button>
           )}

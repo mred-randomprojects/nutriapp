@@ -51,7 +51,7 @@ re-implementing key handling:
 
 Global
 - `1`–`6` — switch tabs: Foods / Log / Plans / Trend / Profiles / Account
-- `n` — write what you ate (the bottom bar's big Add, the `/add` page, `AddPage`): `Enter` saves to today's log, `Shift+Enter` new line, `⌘Enter` saves from any field, `Esc` goes back one question, and from the first one returns to the page it was opened from, such as the day you were looking at (the draft stays)
+- `n` — write what you ate (the bottom bar's big Add, the `/add` page, `AddPage`), to the day being looked at (today's log from any other page): `Enter` saves, `Shift+Enter` new line, `y` / `n` answer a yes/no question, `Esc` goes back one question, and from the first one returns to the page it was opened from (the text stays)
 - `Cmd/Ctrl+K` — open the command palette (navigate + actions + open history)
 - `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` — undo / redo
 - `Cmd/Ctrl+S` — submit the focused form, or confirm "Saved" (or report the local/cloud save failure)
@@ -59,7 +59,7 @@ Global
 Daily log
 - `↑ / ↓` select entry · `Shift+↑/↓` extend · `Alt+↑/↓` move entry
 - `Enter` edit · `Delete`/`Backspace` delete · `m`/`b` toggle budgeted
-- `Space` write what you ate (the big Add, same as `n`: always today's log, whatever day is open) · `a` the Add dialog: below the focused row, or at the end with none
+- `Space` write what you ate (the big Add, same as `n`: to the day that is open, locked or not) · `a` the Add dialog: below the focused row, or at the end with none
 - `⌘C` copy rows (a collapsed section brings its rows) · `⌘V` paste below the focused row, or at the end · `⌘D` duplicate (a locked day says so: `e` unlocks it)
 - `t` jump to today · `← / →` previous / next day · `?` shortcuts panel · `Esc` clear selection
 - `v` cycle the entry view: Compact (one line each) / Comfortable / Gallery (large photos); also the three buttons beside "Entries"

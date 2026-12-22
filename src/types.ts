@@ -80,7 +80,7 @@ export interface LogEntry {
   notes?: string;
   isBudgeted?: boolean;
   context?: EntryContext;
-  /** When the entry was added (ISO), set by the app. */
+  /** When the entry was added (ISO), set by the app: not a claim of when it was eaten. */
   loggedAt?: string;
 }
 

@@ -2463,7 +2463,7 @@ export function DailyLog({ appData }: DailyLogProps) {
 
         e.preventDefault();
         if (!e.repeat) {
-          navigate("/add");
+          navigate(`/add/${dateStr}`);
         }
         return;
       }
@@ -2535,6 +2535,7 @@ export function DailyLog({ appData }: DailyLogProps) {
     requestEditSelectedEntry,
     savePlanDialogOpen,
     savePlanDiscardOpen,
+    dateStr,
     selectedDate,
     selectedVisibleItems.length,
     moveSelectedEntries,

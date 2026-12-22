@@ -348,7 +348,7 @@ function renderDay(day: DayView): string {
     lines.push(`- ${e.name}${amount}: ${values} [${tags}] id=${e.id}`);
     if (e.context != null) lines.push(`  fields: ${e.context}`);
     if (e.loggedAt != null) {
-      const late = e.eatenEarlier ? " (eaten earlier, logged late)" : "";
+      const late = e.eatenEarlier ? " (eaten earlier, logged late)" : " (when it was written down; when it was eaten, only if a time field says so)";
       lines.push(`  logged at: ${localDateTime(e.loggedAt)}${late}`);
     }
     if (e.notes != null) lines.push(`  notes: ${e.notes}`);
