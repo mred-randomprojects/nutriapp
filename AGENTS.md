@@ -11,6 +11,7 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 |---|---|
 | Data model (foods, day logs, entries, profiles) | `src/types.ts` |
 | App state + every mutation (undoable `commit`) | `src/useAppData.ts` |
+| Which day is "today": the log's day starts at 04:00 (`currentLogDayKey`; never `new Date()` for a log date) | `src/logDay.ts` |
 | Daily log page, entry cards (`EntryCardLayout`) | `src/components/DailyLog.tsx` |
 | Add dialog (foods / quick add / section / free text) | `src/components/AddEntryDialog.tsx` |
 | Entry fields: per-profile questions asked when logging, answers on each entry (`context`, keyed by field id) | `src/entryFields.ts`, `EntryFieldInputs.tsx`, `EntryFieldsEditor.tsx` (Profiles page) |

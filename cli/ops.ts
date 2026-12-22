@@ -89,6 +89,8 @@ export interface AddMealInput {
   notes: string | null;
   section: string | null;
   planned: boolean;
+  /** Keeps it as free text still to interpret, e.g. when moving one to another day. */
+  freeText?: boolean;
 }
 
 export function addMeal(input: AddMealInput): Promise<WriteResult> {
@@ -100,6 +102,7 @@ export function addMeal(input: AddMealInput): Promise<WriteResult> {
       nutrition: input.nutrition,
       notes: input.notes,
       budgeted: input.planned,
+      freeText: input.freeText,
       context: contextFor(doc, input.context),
     };
     const { profiles, loc } = profilesWithAddedEntry(doc, PROFILE, input.date, entry, input.section);

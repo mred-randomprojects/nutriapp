@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
-import { format } from "date-fns";
+import { currentLogDayKey } from "./logDay";
 import { useAppData } from "./useAppData";
 import { AuthProvider, useAuth } from "./auth";
 import { NavBar } from "./components/NavBar";
@@ -42,7 +42,7 @@ const NAV_SHORTCUTS = {
 } as const;
 
 function todayLogPath(): string {
-  return `/log/${format(new Date(), "yyyy-MM-dd")}`;
+  return `/log/${currentLogDayKey()}`;
 }
 
 export default function App() {

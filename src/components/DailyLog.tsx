@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from "react";
 import { format, addDays, subDays, parseISO, isValid } from "date-fns";
+import { currentLogDay, currentLogDayKey } from "../logDay";
 import {
   ChevronLeft,
   ChevronRight,
@@ -163,7 +164,7 @@ function addNutritionValues(
 }
 
 function isToday(date: Date): boolean {
-  return formatDate(date) === formatDate(new Date());
+  return formatDate(date) === currentLogDayKey();
 }
 
 /** `Space`: the big Add (`/add`, always today's log). The Add dialog is `a`. */
@@ -619,8 +620,11 @@ interface DailyTotalsCardProps {
 
 function DailyTotalsCard({ totals, budgetedTotals, goals, schedule, isSelectedDayToday }: DailyTotalsCardProps) {
   const [expanded, setExpanded] = useState(false);
-  const fraction = isSelectedDayToday
-    ? getTimeBudgetFraction(new Date(), schedule)
+  const now = new Date();
+  // Past midnight the open day is ending: its whole budget is available.
+  const isBeforeMidnight = formatDate(now) === currentLogDayKey(now);
+  const fraction = isSelectedDayToday && isBeforeMidnight
+    ? getTimeBudgetFraction(now, schedule)
     : 1;
 
   const budgetCalories = goals != null ? goals.calories * fraction : null;
@@ -1999,7 +2003,7 @@ export function DailyLog({ appData }: DailyLogProps) {
     () => parseRouteDate(routeDateParam),
     [routeDateParam],
   );
-  const selectedDate = useMemo(() => routeDate ?? new Date(), [routeDate]);
+  const selectedDate = useMemo(() => routeDate ?? currentLogDay(), [routeDate]);
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [addEntryInsertIndex, setAddEntryInsertIndex] = useState<
     number | undefined
@@ -2047,7 +2051,7 @@ export function DailyLog({ appData }: DailyLogProps) {
     [navigate],
   );
   const goToToday = useCallback(
-    () => navigateToDate(new Date()),
+    () => navigateToDate(currentLogDay()),
     [navigateToDate],
   );
   const openAddEntry = useCallback((insertIndex?: number) => {
@@ -2100,7 +2104,7 @@ export function DailyLog({ appData }: DailyLogProps) {
 
   useEffect(() => {
     if (routeDate != null) return;
-    navigate(`/log/${formatDate(new Date())}`, { replace: true });
+    navigate(`/log/${currentLogDayKey()}`, { replace: true });
   }, [navigate, routeDate]);
 
   useEffect(() => {

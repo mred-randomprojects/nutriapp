@@ -68,6 +68,8 @@
     "src/entryView.ts",
     "src/entryView.test.ts",
     "src/entryFields.ts",
-    "src/entryFields.test.ts"
+    "src/entryFields.test.ts",
+    "src/logDay.ts",
+    "src/logDay.test.ts"
   ]
 }

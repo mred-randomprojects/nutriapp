@@ -6,6 +6,7 @@ import {
   parseISO,
   subDays,
 } from "date-fns";
+import { currentLogDayKey } from "../logDay";
 import {
   LineChart,
   Line,
@@ -836,7 +837,7 @@ export function TrendPage({ appData }: TrendPageProps) {
     searchParams.get("extendWeight"),
     true,
   );
-  const excludedDate = excludeToday ? formatDateKey(new Date()) : null;
+  const excludedDate = excludeToday ? currentLogDayKey() : null;
 
   const updateTrendSearch = useCallback(
     (

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { format } from "date-fns";
+import { currentLogDayKey } from "../logDay";
 import { ChevronLeft, ChevronRight, Mic, Square, X } from "lucide-react";
 import type { AppDataHandle } from "../appDataType";
 import type { EntryContext, EntryFieldDef, ProfileId } from "../types";
@@ -89,7 +89,7 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
 
   function leave() {
     dictation.stop();
-    navigate(`/log/${format(new Date(), "yyyy-MM-dd")}`, { replace: true });
+    navigate(`/log/${currentLogDayKey()}`, { replace: true });
   }
 
   function back() {
@@ -122,7 +122,7 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   function save() {
     if (!canSave || profileId == null) return;
     dictation.stop();
-    appData.addQuickAddEntry(profileId as ProfileId, format(new Date(), "yyyy-MM-dd"), {
+    appData.addQuickAddEntry(profileId as ProfileId, currentLogDayKey(), {
       type: "quick-add",
       name: draft.text.trim(),
       nutrition: { calories: 0, protein: 0, saturatedFat: 0, fiber: 0 },

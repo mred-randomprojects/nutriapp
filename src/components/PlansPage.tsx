@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { format, isValid, parseISO } from "date-fns";
+import { currentLogDayKey } from "../logDay";
 import {
   AlertTriangle,
   CalendarCheck,
@@ -29,10 +30,6 @@ import type { PendingAction } from "./ConfirmDialog";
 
 interface PlansPageProps {
   appData: AppDataHandle;
-}
-
-function formatDateKey(date: Date): string {
-  return format(date, "yyyy-MM-dd");
 }
 
 function formatNumber(value: number): string {
@@ -159,7 +156,7 @@ export function PlansPage({ appData }: PlansPageProps) {
   }
 
   function saveDayPath() {
-    return `/log/${formatDateKey(new Date())}`;
+    return `/log/${currentLogDayKey()}`;
   }
 
   function editPlanPath(plan: SavedMealPlan) {
@@ -168,7 +165,7 @@ export function PlansPage({ appData }: PlansPageProps) {
 
   function applyPlanToday(plan: SavedMealPlan) {
     if (activeProfile == null) return;
-    const today = formatDateKey(new Date());
+    const today = currentLogDayKey();
     applyMealPlanToDay(activeProfile.id as ProfileId, plan.id as MealPlanId, today);
     navigate(`/log/${today}`);
   }

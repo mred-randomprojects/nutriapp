@@ -17,6 +17,7 @@
 import { createInterface } from "node:readline";
 import type { NutritionValues } from "../src/types.js";
 import type { DayView } from "../src/dayView.js";
+import { currentLogDayKey } from "../src/logDay.js";
 import { EstimateError } from "../src/estimateEntry.js";
 import { cleanImageUrl, type FoodNutrition, type FoodPatch } from "../src/foodsEdit.js";
 import { PROFILE } from "./firestore.js";
@@ -32,7 +33,7 @@ const INSTRUCTIONS = `Max's food log in NutriApp (profile "${PROFILE}"). When Ma
 - Entries marked planned are the day's plan, not food eaten; new meals Max reports are eaten (planned: false) unless Max is planning ahead.
 - A logged meal replaces the planned placeholders it covers in its section, without asking: the main protein replaces "Protein (placeholder)", the vegetables replace "Vegetables (placeholder)", and so on. Remove those with nutriapp_remove_entry after logging. Leave the planned items it doesn't cover (a coffee, a fruit) for Max to say whether they were eaten.
 - If Max corrects a quick-add, fix it with nutriapp_estimate_entry (replace: true). To redo an entry another way (a quick-add that should have been a food, a wrong food), log the new one and remove the old one with nutriapp_remove_entry; the app can undo a removal.
-- Dates are YYYY-MM-DD in local time; omit date for today (after midnight, a meal Max had last night belongs to yesterday).
+- Dates are YYYY-MM-DD in local time; omit date for today (until 04:00 "today" is still the day that is ending, as in the app).
 - Foods are added the way Max's Food form adds them, with an image_url. A food with no known weight per unit (a supplement scoop, a restaurant dish) is per: "unit". A mix Max repeats in the same proportions (yogurt with nuts and seeds) is a combo: pass ingredients instead of nutrition, then log it by units; when Max reports that mix as separate parts, offer the combo. nutriapp_update_food changes a food (name, image, nutrition, unit size, ingredients) and every entry logged with it follows; use it to add a missing photo.
 - Nutrition, in this order: the package label Max quotes; Open Food Facts (product: https://world.openfoodfacts.org/api/v2/product/<EAN>.json; search: https://search.openfoodfacts.org/search?q=<words>&fields=code,product_name,brands,nutriments,image_front_url), checking the product's photo is the one Max means (Gallo Oro comes in a bag and a "Selección" box, same values); USDA for generic foods. Tell Max the source.
 - Photos that worked (Argentina): for a branded product, the supermarket's product photo from the VTEX catalog APIs, which return images[].imageUrl: https://www.carrefour.com.ar/api/catalog_system/pub/products/search?ft=<words>&_from=0&_to=7 and https://diaonline.supermercadosdia.com.ar/api/catalog_system/pub/products/search?ft=<words>&_from=0&_to=7 (drop the query string from the URL). Open Food Facts' image_front_url is a fallback; it is often missing for Argentine products. For a generic food (nuts, spinach, cooked rice), Wikimedia Commons, from https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrsearch=<words>&prop=imageinfo&iiprop=url&iiurlwidth=500 or a Wikipedia article's prop=pageimages: use the upload.wikimedia.org 500px thumbnail (other widths answer 400), and skip lead images that show the plant, a painting or a PDF. When the brand is unknown, a generic photo of that food. Before saving, check the URL answers 200 with an image/ content type, and look at the image.
@@ -216,12 +217,6 @@ const TOOLS = [
 
 type Args = Record<string, unknown>;
 
-function today(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
 function optString(args: Args, key: string): string | null {
   const v = args[key];
   if (v == null) return null;
@@ -269,7 +264,7 @@ function nutrition(args: Args): NutritionValues {
 }
 
 function dateArg(args: Args): string {
-  return optString(args, "date") ?? today();
+  return optString(args, "date") ?? currentLogDayKey();
 }
 
 const NUTRITION_KEYS = ["calories", "protein", "saturated_fat", "fiber"];
