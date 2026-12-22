@@ -27,6 +27,8 @@ Free-text entries are quick adds with `freeText: true` and zero nutrition: the a
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
 interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.
 
+Pages that open from anywhere (`/add`, `/foods/new`) cancel through `src/useLeavePage.ts`, back to where they were opened; never `navigate` to a fixed page on cancel.
+
 ## Commands and gotchas
 
 - `npm run check` (types, CLI types, lint, tests); `./deploy.sh` checks, pushes main and follows the Pages run.

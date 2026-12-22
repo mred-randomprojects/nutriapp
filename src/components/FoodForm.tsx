@@ -17,6 +17,7 @@ import { Label } from "./ui/label";
 import { normalizeForSearch } from "../search";
 import { useUnsavedChanges } from "../unsavedChanges";
 import { handleFormEscapeCancel } from "../formEscapeCancel";
+import { useLeavePage } from "../useLeavePage";
 import { useOptionListKeyboard } from "../useOptionListKeyboard";
 
 interface FoodFormProps {
@@ -206,6 +207,7 @@ function IngredientRow({
 
 export function FoodForm({ appData }: FoodFormProps) {
   const navigate = useNavigate();
+  const leavePage = useLeavePage("/foods");
   const { foodId } = useParams<{ foodId: string }>();
   const existing =
     foodId != null
@@ -541,7 +543,7 @@ export function FoodForm({ appData }: FoodFormProps) {
   }
 
   function requestClose() {
-    navigate("/foods");
+    leavePage();
   }
 
   return (
@@ -551,7 +553,7 @@ export function FoodForm({ appData }: FoodFormProps) {
           type="button"
           variant="ghost"
           size="icon"
-          aria-label="Back to foods"
+          aria-label="Back"
           onClick={requestClose}
         >
           <ArrowLeft className="h-5 w-5" />

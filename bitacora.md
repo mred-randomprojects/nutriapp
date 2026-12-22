@@ -8,3 +8,4 @@
 2026-12-21 · Space on the log opens the big Add (/add, today's log) and `a` is the Add dialog; `n` still works anywhere, plans keep Space for their own add · DailyLog, NavBar, CLAUDE.md keymap · id:11a19ce2
 2026-12-21 · Sign-off no longer warns about free text waiting for Claude (muted note; amber only for quick adds without an estimate); storage meter was counting double: now counts as the browser does, and says the log is in the cloud · DailyLog (PendingEntriesNote), storageQuota.ts (storedBytes) · pending: IndexedDB migration phases 2-3 · id:03b63638
 2026-12-22 · A chocolate bar logged at 00:48 went to the next day: the log's day now starts at 04:00, everywhere (Add, log, plans, trends, MCP) · logDay.ts · id:f223fcf5
+2026-12-22 · Esc on the big Add went to today instead of the day being looked at: cancel now goes back to where the page was opened (Add and the Food form); saving still goes to today's log · useLeavePage.ts, AddPage, FoodForm, App.tsx · id:c8e54d56

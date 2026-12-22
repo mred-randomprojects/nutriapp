@@ -113,6 +113,11 @@ function AuthenticatedApp({ uid }: { uid: string }) {
   const { undo, redo, canUndo, canRedo } = appData;
   const updateReady = useAppUpdate(appData.isLocalCopyStored);
 
+  // Already there: a second copy in the history would trap `Esc`.
+  function openAdd() {
+    if (!onAddPage) navigate("/add");
+  }
+
   const commands: Command[] = [
     { id: "nav-foods", title: "Go to Foods", section: "Go to", keywords: "food list", hint: "1", run: () => navigate("/foods") },
     { id: "nav-log", title: "Go to Log", section: "Go to", keywords: "daily log today", hint: "2", run: () => navigate(todayLogPath()) },
@@ -121,8 +126,8 @@ function AuthenticatedApp({ uid }: { uid: string }) {
     { id: "nav-profiles", title: "Go to Profiles", section: "Go to", keywords: "books switch", hint: "5", run: () => navigate("/profiles") },
     { id: "nav-account", title: "Go to Account", section: "Go to", keywords: "settings sign out", hint: "6", run: () => navigate("/account") },
     { id: "act-today", title: "Jump to today", section: "Actions", keywords: "log date now", run: () => navigate(todayLogPath()) },
-    { id: "act-quick-text", title: "Write what you ate", section: "Actions", keywords: "add log text note meal", hint: "N", run: () => navigate("/add") },
-    { id: "act-add-food", title: "Add a new food", section: "Actions", keywords: "create new food", run: () => navigate("/foods/new") },
+    { id: "act-quick-text", title: "Write what you ate", section: "Actions", keywords: "add log text note meal", hint: "N", run: openAdd },
+    { id: "act-add-food", title: "Add a new food", section: "Actions", keywords: "create new food", run: () => { if (location.pathname !== "/foods/new") navigate("/foods/new"); } },
     { id: "act-history", title: "Open change history", section: "Actions", keywords: "undo timeline redo", run: () => setHistoryOpen(true) },
     { id: "act-backup", title: "Download backup (JSON)", section: "Actions", keywords: "export save file json", run: () => downloadBackup(appData.data) },
     ...(canUndo ? [{ id: "act-undo", title: "Undo last change", section: "Actions", keywords: "revert", hint: "⌘Z", run: undo }] : []),
@@ -226,7 +231,8 @@ function AuthenticatedApp({ uid }: { uid: string }) {
 
       if (event.key === "n" || event.key === "N") {
         event.preventDefault();
-        navigate("/add");
+        // Already there: a second copy in the history would trap `Esc`.
+        if (location.pathname !== "/add") navigate("/add");
         return;
       }
 
@@ -372,7 +378,7 @@ function AuthenticatedApp({ uid }: { uid: string }) {
         onUndoTo={appData.undoTo}
       />
 
-      {!onAddPage && <NavBar onAdd={() => navigate("/add")} />}
+      {!onAddPage && <NavBar onAdd={openAdd} />}
     </div>
   );
 }

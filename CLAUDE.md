@@ -51,7 +51,7 @@ re-implementing key handling:
 
 Global
 - `1`–`6` — switch tabs: Foods / Log / Plans / Trend / Profiles / Account
-- `n` — write what you ate (the bottom bar's big Add, the `/add` page, `AddPage`): `Enter` saves to today's log, `Shift+Enter` new line, `⌘Enter` saves from any field, `Esc` goes back one question, and from the first one leaves (the draft stays)
+- `n` — write what you ate (the bottom bar's big Add, the `/add` page, `AddPage`): `Enter` saves to today's log, `Shift+Enter` new line, `⌘Enter` saves from any field, `Esc` goes back one question, and from the first one returns to the page it was opened from, such as the day you were looking at (the draft stays)
 - `Cmd/Ctrl+K` — open the command palette (navigate + actions + open history)
 - `Cmd/Ctrl+Z` / `Cmd/Ctrl+Shift+Z` — undo / redo
 - `Cmd/Ctrl+S` — submit the focused form, or confirm "Saved" (or report the local/cloud save failure)

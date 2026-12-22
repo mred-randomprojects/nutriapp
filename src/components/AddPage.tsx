@@ -7,6 +7,7 @@ import type { EntryContext, EntryFieldDef, ProfileId } from "../types";
 import { cleanContext, localTime } from "../entryFields";
 import { handleFormEscapeCancel } from "../formEscapeCancel";
 import { useDictation } from "../useDictation";
+import { useLeavePage } from "../useLeavePage";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
@@ -45,10 +46,11 @@ type Step =
  * Saved as a free-text entry at the end of today's log, to interpret later.
  *
  * Keys: `Enter` saves (`Shift+Enter` breaks the line), `⌘Enter` saves from
- * anywhere, `Esc` goes back a question, and from the first one leaves.
+ * anywhere, `Esc` goes back a question, and from the first one returns to the page Add was opened from.
  */
 export function AddPage({ appData }: { appData: AppDataHandle }) {
   const navigate = useNavigate();
+  const leavePage = useLeavePage(`/log/${currentLogDayKey()}`);
   const [draft, setDraftState] = useState<Draft>(keptDraft);
   const [stepIndex, setStepIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -87,9 +89,10 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     if (step.kind === "what") textareaRef.current?.focus();
   }, [step.kind]);
 
+  /** Nothing saved: back to where Add was opened. */
   function leave() {
     dictation.stop();
-    navigate(`/log/${currentLogDayKey()}`, { replace: true });
+    leavePage();
   }
 
   function back() {
@@ -132,7 +135,8 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
       loggedAt: new Date().toISOString(),
     });
     keptDraft = EMPTY_DRAFT;
-    leave();
+    // Today's log, whatever page Add was opened from: the entry is there.
+    navigate(`/log/${currentLogDayKey()}`, { replace: true });
   }
 
   /** Pick an answer and move on (or stay, on the last question). */
