@@ -1954,15 +1954,17 @@ function EntryShortcutPanel({ selectedCount }: EntryShortcutPanelProps) {
     { keys: "⌘D", label: "Duplicate" },
     { keys: "Shift ↑/↓", label: "Extend" },
     { keys: "V", label: "View" },
-    { keys: "?", label: "Shortcuts" },
+    { keys: "?", label: "Hide" },
   ];
 
   return (
     <div className="fixed bottom-20 left-1/2 z-40 hidden w-[min(calc(100vw-2rem),44rem)] [@media(hover:hover)_and_(pointer:fine)]:block -translate-x-1/2 rounded-lg border bg-card/95 px-3 py-2 text-xs shadow-lg backdrop-blur">
       <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
-        <span className="font-medium text-foreground">
-          {selectedCount} {rowLabel} selected
-        </span>
+        {selectedCount > 0 && (
+          <span className="font-medium text-foreground">
+            {selectedCount} {rowLabel} selected
+          </span>
+        )}
         {shortcuts.map((shortcut) => (
           <span
             key={shortcut.label}
@@ -2051,7 +2053,8 @@ export function DailyLog({ appData }: DailyLogProps) {
     entryId: LogEntryId;
     nonce: number;
   } | null>(null);
-  const [shortcutPanelHidden, setShortcutPanelHidden] = useState(false);
+  // Hidden until asked for with `?`.
+  const [shortcutPanelOpen, setShortcutPanelOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<PendingAction | null>(null);
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [planFeedback, setPlanFeedback] = useState<string | null>(null);
@@ -2172,12 +2175,6 @@ export function DailyLog({ appData }: DailyLogProps) {
     () => new Set(selectedEntryIds),
     [selectedEntryIds],
   );
-
-  useEffect(() => {
-    if (selectedVisibleItems.length === 0) {
-      setShortcutPanelHidden(false);
-    }
-  }, [selectedVisibleItems.length]);
 
   const selectVisibleEntry = useCallback(
     (entryId: LogEntryId) => {
@@ -2397,9 +2394,9 @@ export function DailyLog({ appData }: DailyLogProps) {
   }, [foodsMap, isLocked, selectedVisibleItems]);
 
   const toggleShortcutPanel = useCallback(() => {
-    if (selectedVisibleItems.length === 0) return;
-    setShortcutPanelHidden((prev) => !prev);
-  }, [selectedVisibleItems.length]);
+    if (isLocked) return;
+    setShortcutPanelOpen((prev) => !prev);
+  }, [isLocked]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -2468,7 +2465,8 @@ export function DailyLog({ appData }: DailyLogProps) {
         } else if (keyboardAction.type === "edit-selection") {
           requestEditSelectedEntry();
         } else if (keyboardAction.type === "clear-selection") {
-          setEntrySelection(emptyEntrySelection);
+          if (shortcutPanelOpen && !isLocked) setShortcutPanelOpen(false);
+          else setEntrySelection(emptyEntrySelection);
         } else if (keyboardAction.type === "toggle-budgeted") {
           toggleBudgetedForSelectedEntries();
         } else if (keyboardAction.type === "toggle-shortcuts") {
@@ -2580,6 +2578,8 @@ export function DailyLog({ appData }: DailyLogProps) {
     selectedVisibleItems.length,
     moveSelectedEntries,
     toggleBudgetedForSelectedEntries,
+    isLocked,
+    shortcutPanelOpen,
     toggleShortcutPanel,
     toggleEditMode,
     visibleEntryIds,
@@ -3378,8 +3378,7 @@ export function DailyLog({ appData }: DailyLogProps) {
       />
 
       {!isLocked &&
-        selectedVisibleItems.length > 0 &&
-        !shortcutPanelHidden &&
+        shortcutPanelOpen &&
         !addDialogOpen &&
         !savePlanDialogOpen &&
         pendingDelete == null && (

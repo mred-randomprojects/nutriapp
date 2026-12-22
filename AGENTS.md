@@ -22,7 +22,7 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 
 The bottom bar's big Add (`NavBar` → route `/add/:date?`, `AddPage`, key `n` in `App.tsx`, `Space` in `DailyLog.tsx`; the page hides the bar) writes to the day being looked at (`addPathFrom` in `src/logDay.ts`; today's log from any other page). Progressive, with Save always there (Max hates modals and option dumps): text and Save stores no time; *Ate it just now* stamps it into the profile's time field, *Ate it before* asks for it (`eatenEarlier`); then one question per screen, yes/no first. Dictation: `src/useDictation.ts` (the browser's Web Speech API, `es-AR`). `loggedAt` is always kept but only says when it was written down.
 On a touch screen rows have no drag grip: a long press (350 ms, `TouchSensor` delay) anywhere on a row picks it up, and the click that follows the drop is swallowed (`SortableItem` in `DailyLog.tsx`, also used by `PlanEditor`).
-On a touch screen the log hides keyboard hints: the selection's shortcut panel shows only with `(hover:hover) and (pointer:fine)`, and `.keyboard-hint` (in `index.css`) hides inline ones.
+On a touch screen the log hides keyboard hints: the shortcut panel (off by default, `?` toggles it) shows only with `(hover:hover) and (pointer:fine)`, and `.keyboard-hint` (in `index.css`) hides inline ones.
 Free-text entries are quick adds with `freeText: true` and zero nutrition: the app logs them
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
 interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.
