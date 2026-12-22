@@ -1664,18 +1664,52 @@ function dayTrustOption(trust: DayTrust) {
   return DAY_TRUST_OPTIONS.find((option) => option.trust === trust) ?? DAY_TRUST_OPTIONS[0];
 }
 
-function countUnestimatedQuickAdds(items: ReadonlyArray<DayLogItem>): number {
-  return items.filter((item) => item.type === "quick-add" && !hasNutrition(item.nutrition)).length;
+interface PendingEntries {
+  /** Free text, complete as written: Claude interprets it later. */
+  toInterpret: number;
+  /** Quick adds saved with just a name: their nutrition is missing. */
+  unestimated: number;
+}
+
+function countPendingEntries(items: ReadonlyArray<DayLogItem>): PendingEntries {
+  const pending: PendingEntries = { toInterpret: 0, unestimated: 0 };
+  for (const item of items) {
+    if (item.type !== "quick-add" || hasNutrition(item.nutrition)) continue;
+    if (item.freeText === true) pending.toInterpret += 1;
+    else pending.unestimated += 1;
+  }
+  return pending;
+}
+
+/** Only a missing estimate is a warning; free text is already logged in full. */
+function PendingEntriesNote({ pending, className = "" }: { pending: PendingEntries; className?: string }) {
+  const { toInterpret, unestimated } = pending;
+  return (
+    <>
+      {toInterpret > 0 && (
+        <p className={`text-xs text-muted-foreground ${className}`}>
+          {toInterpret} {toInterpret === 1 ? "entry" : "entries"} logged, calories pending until Claude interprets{" "}
+          {toInterpret === 1 ? "it" : "them"}
+        </p>
+      )}
+      {unestimated > 0 && (
+        <p className={`flex items-center gap-1 text-xs text-amber-500 ${className}`}>
+          <AlertTriangle className="h-3 w-3 shrink-0" />
+          {unestimated} {unestimated === 1 ? "entry" : "entries"} not estimated yet
+        </p>
+      )}
+    </>
+  );
 }
 
 interface DaySignOffCardProps {
   signOff: DaySignOff | undefined;
-  unestimatedCount: number;
+  pendingEntries: PendingEntries;
   openRequestNonce: number | null;
   onSave: (signOff: DaySignOff | undefined) => void;
 }
 
-function DaySignOffCard({ signOff, unestimatedCount, openRequestNonce, onSave }: DaySignOffCardProps) {
+function DaySignOffCard({ signOff, pendingEntries, openRequestNonce, onSave }: DaySignOffCardProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editTrust, setEditTrust] = useState<DayTrust | null>(null);
   const [editNote, setEditNote] = useState("");
@@ -1813,12 +1847,7 @@ function DaySignOffCard({ signOff, unestimatedCount, openRequestNonce, onSave }:
                   );
                 })}
               </div>
-              {unestimatedCount > 0 && (
-                <p className="flex items-center gap-1 text-xs text-amber-500">
-                  <AlertTriangle className="h-3 w-3 shrink-0" />
-                  {unestimatedCount} entr{unestimatedCount === 1 ? "y" : "ies"} not estimated or interpreted yet
-                </p>
-              )}
+              <PendingEntriesNote pending={pendingEntries} />
               <textarea
                 spellCheck={false}
                 autoCorrect="off"
@@ -1892,12 +1921,7 @@ function DaySignOffCard({ signOff, unestimatedCount, openRequestNonce, onSave }:
             </span>
           )}
         </div>
-        {unestimatedCount > 0 && (
-          <p className="mt-1.5 flex items-center gap-1 text-xs text-amber-500">
-            <AlertTriangle className="h-3 w-3 shrink-0" />
-            {unestimatedCount} entr{unestimatedCount === 1 ? "y" : "ies"} not estimated or interpreted yet
-          </p>
-        )}
+        <PendingEntriesNote pending={pendingEntries} className="mt-1.5" />
         {displayNote != null && displayNote.length > 0 && (
           <p className="mt-1.5 flex items-start gap-1 text-xs text-muted-foreground italic">
             <MessageSquare className="mt-0.5 h-3 w-3 shrink-0" />
@@ -3303,7 +3327,7 @@ export function DailyLog({ appData }: DailyLogProps) {
       {/* Sign-off */}
       <DaySignOffCard
         signOff={dayLog?.signOff}
-        unestimatedCount={countUnestimatedQuickAdds(dayLog?.entries ?? [])}
+        pendingEntries={countPendingEntries(dayLog?.entries ?? [])}
         openRequestNonce={signOffRequestNonce}
         onSave={(signOff) => updateDaySignOff(activeProfile.id, dateStr, signOff)}
       />
