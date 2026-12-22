@@ -35,6 +35,8 @@ const EMPTY_DRAFT: Draft = { text: "", time: "", answers: {} };
  * or an answer from before must not slip into a plain Save.
  */
 let keptText = "";
+/** The text cursor in it: the box is drawn anew each time it is returned to. */
+let keptCaret: [start: number, end: number] = [0, 0];
 
 type Step =
   | { kind: "what" }
@@ -103,8 +105,10 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   // A tapped answer's button goes away with its question; without this the
   // focus would go with it, and `Esc` would stop working.
   useEffect(() => {
-    if (step.kind === "what") textareaRef.current?.focus();
-    else if (pageRef.current?.contains(document.activeElement) !== true) pageRef.current?.focus();
+    if (step.kind === "what") {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(...keptCaret);
+    } else if (pageRef.current?.contains(document.activeElement) !== true) pageRef.current?.focus();
   }, [step.kind, stepIndex]);
 
   /** Nothing saved: back to where Add was opened. */
@@ -154,6 +158,7 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
       loggedAt: new Date().toISOString(),
     });
     keptText = "";
+    keptCaret = [0, 0];
     // To the day it was written to, where the entry is.
     if (routeDate != null) leavePage();
     else navigate(`/log/${date}`, { replace: true });
@@ -240,6 +245,9 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
               e.preventDefault();
               save();
             }
+          }}
+          onSelect={(e) => {
+            keptCaret = [e.currentTarget.selectionStart, e.currentTarget.selectionEnd];
           }}
           rows={4}
           placeholder="2 tostadas con palta y café"

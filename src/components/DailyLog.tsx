@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useMemo, useEffect, useCallback, useRef } from "react";
+import { createContext, useContext, useState, useMemo, useEffect, useLayoutEffect, useCallback, useRef } from "react";
 import { format, addDays, subDays, parseISO, isValid } from "date-fns";
 import { currentLogDay, currentLogDayKey } from "../logDay";
 import {
@@ -1979,6 +1979,28 @@ function EntryShortcutPanel({ selectedCount }: EntryShortcutPanelProps) {
   );
 }
 
+/**
+ * How the log was left, so that leaving it (for Add, another tab) and coming
+ * back finds it the same: the selected rows, what was collapsed or unlocked,
+ * and the scroll. Lives as long as the page is loaded.
+ */
+interface LogViewMemory {
+  /** The profile and day the selection and the scroll belong to. */
+  dayKey: string | null;
+  selection: EntrySelectionState;
+  scrollY: number;
+  collapsedSections: Set<LogEntryId>;
+  editModeByDate: Map<string, boolean>;
+}
+
+const viewMemory: LogViewMemory = {
+  dayKey: null,
+  selection: emptyEntrySelection,
+  scrollY: 0,
+  collapsedSections: new Set(),
+  editModeByDate: new Map(),
+};
+
 export function DailyLog({ appData }: DailyLogProps) {
   const navigate = useNavigate();
   const { date: routeDateParam } = useParams<{ date: string }>();
@@ -2014,15 +2036,17 @@ export function DailyLog({ appData }: DailyLogProps) {
   const [savePlanDiscardOpen, setSavePlanDiscardOpen] = useState(false);
   const [planName, setPlanName] = useState("");
   const [planSearch, setPlanSearch] = useState("");
-  const [editModeByDate, setEditModeByDate] = useState<Map<string, boolean>>(new Map());
-  const [collapsedSections, setCollapsedSections] = useState<Set<LogEntryId>>(new Set());
+  const [editModeByDate, setEditModeByDate] = useState<Map<string, boolean>>(viewMemory.editModeByDate);
+  const [collapsedSections, setCollapsedSections] = useState<Set<LogEntryId>>(viewMemory.collapsedSections);
   const [entryView, setEntryViewState] = useState<EntryView>(loadEntryView);
   const setEntryView = useCallback((view: EntryView) => {
     setEntryViewState(view);
     saveEntryView(view);
   }, []);
-  const [entrySelection, setEntrySelection] =
-    useState<EntrySelectionState>(emptyEntrySelection);
+  const viewDayKey = `${activeProfile?.id ?? ""}/${formatDate(selectedDate)}`;
+  const [entrySelection, setEntrySelection] = useState<EntrySelectionState>(() =>
+    viewMemory.dayKey === viewDayKey ? viewMemory.selection : emptyEntrySelection,
+  );
   const [editEntryRequest, setEditEntryRequest] = useState<{
     entryId: LogEntryId;
     nonce: number;
@@ -2110,6 +2134,22 @@ export function DailyLog({ appData }: DailyLogProps) {
   useEffect(() => {
     setEntrySelection((prev) => normalizeEntrySelection(prev, visibleEntryIds));
   }, [visibleEntryIds]);
+
+  // Before the effect below, which would otherwise scroll from the top. It
+  // also keeps the scroll on the way out, while the rows are still there.
+  useLayoutEffect(() => {
+    if (viewMemory.dayKey === viewDayKey) window.scrollTo(0, viewMemory.scrollY);
+    return () => {
+      viewMemory.dayKey = viewDayKey;
+      viewMemory.scrollY = window.scrollY;
+    };
+  }, [viewDayKey]);
+
+  useEffect(() => {
+    viewMemory.selection = entrySelection;
+    viewMemory.collapsedSections = collapsedSections;
+    viewMemory.editModeByDate = editModeByDate;
+  }, [collapsedSections, editModeByDate, entrySelection]);
 
   useEffect(() => {
     if (entrySelection.focusedId == null) return;

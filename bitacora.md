@@ -10,3 +10,4 @@
 2026-12-22 · A chocolate bar logged at 00:48 went to the next day: the log's day now starts at 04:00, everywhere (Add, log, plans, trends, MCP) · logDay.ts · id:f223fcf5
 2026-12-22 · Esc on the big Add went to today instead of the day being looked at: cancel now goes back to where the page was opened (Add and the Food form); saving still goes to today's log · useLeavePage.ts, AddPage, FoodForm, App.tsx · id:c8e54d56
 2026-12-22 · Big Add writes to the day being looked at (/add/:date), and is progressive: Save alone stores no time; Ate it just now stamps it, Ate it before asks for it; then the profile's questions, yes/no first, Save on every one · AddPage, logDay.ts (addPathFrom), App.tsx, DailyLog, cli/mcp.ts · id:c8e54d56
+2026-12-22 · The selected entry was lost after a trip to Add: the log now keeps selection, scroll, collapsed sections and unlocked days when left and returned to; Add keeps its text cursor · viewMemory (DailyLog), AddPage · id:c8e54d56

@@ -27,7 +27,7 @@ Free-text entries are quick adds with `freeText: true` and zero nutrition: the a
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
 interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.
 
-Pages that open from anywhere (`/add`, `/foods/new`) cancel through `src/useLeavePage.ts`, back to where they were opened; never `navigate` to a fixed page on cancel.
+Pages that open from anywhere (`/add`, `/foods/new`) cancel through `src/useLeavePage.ts`, back to where they were opened; never `navigate` to a fixed page on cancel. The log keeps how it was left (selected rows, scroll, collapsed sections, unlocked days) in `viewMemory` (`DailyLog.tsx`): new view state that should survive a trip to another page goes there.
 
 ## Commands and gotchas
 
