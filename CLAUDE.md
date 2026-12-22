@@ -59,7 +59,7 @@ Global
 Daily log
 - `↑ / ↓` select entry · `Shift+↑/↓` extend · `Alt+↑/↓` move entry
 - `Enter` edit · `Delete`/`Backspace` delete · `m`/`b` toggle budgeted
-- `Space` write what you ate (the big Add, same as `n`: to the day that is open, locked or not) · `a` the Add dialog: below the focused row, or at the end with none
+- `Space` write what you ate (the big Add, same as `n`: to the day that is open, locked or not) · `a` the Add dialog · both add below the focused row, or at the end with none, and the new row takes the selection
 - `⌘C` copy rows (a collapsed section brings its rows) · `⌘V` paste below the focused row, or at the end · `⌘D` duplicate (a locked day says so: `e` unlocks it)
 - `t` jump to today · `← / →` previous / next day · `?` shortcuts panel (hidden until asked for) · `Esc` close it, then clear selection
 - `v` cycle the entry view: Compact (one line each) / Comfortable / Gallery (large photos); also the three buttons beside "Entries"
@@ -67,7 +67,7 @@ Daily log
 
 Plan editor (`/plans/:planId/edit`)
 - reuses the daily-log entry grammar: `↑ / ↓` select · `Alt+↑/↓` move · `Enter` edit ·
-  `Delete`/`Backspace` remove · `m`/`b` toggle budgeted · `a` add below · `Space` add ·
+  `Delete`/`Backspace` remove · `m`/`b` toggle budgeted · `a` / `Space` add below the focused row, or at the end ·
   `⌘C` / `⌘V` / `⌘D` copy / paste / duplicate rows (to and from the daily log) ·
   `Esc` clear selection. Name + description are plain fields; `Save` commits, `Cancel`
   leaves (guarded by the unsaved-changes prompt).

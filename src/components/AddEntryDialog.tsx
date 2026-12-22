@@ -14,6 +14,7 @@ import type {
   SectionSeparator,
 } from "../types";
 import { generateId } from "../types";
+import { freeTextEntry } from "../freeTextEntry";
 import {
   Dialog,
   DialogContent,
@@ -242,17 +243,8 @@ export function AddEntryDialog({
    * fastest way to write down what was eaten, as it happens.
    */
   function handleFreeTextAdd() {
-    const text = search.trim();
-    if (text.length === 0) return;
-    const entry: QuickAddEntry = {
-      type: "quick-add",
-      id: generateId() as LogEntryId,
-      name: text,
-      nutrition: { calories: 0, protein: 0, saturatedFat: 0, fiber: 0 },
-      freeText: true,
-      loggedAt: new Date().toISOString(),
-    };
-    onAddItem(entry, insertIndex);
+    if (search.trim().length === 0) return;
+    onAddItem(freeTextEntry(search), insertIndex);
     closeWithoutPrompt();
   }
 

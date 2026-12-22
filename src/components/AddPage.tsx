@@ -7,6 +7,11 @@ import type { AppDataHandle } from "../appDataType";
 import type { EntryFieldDef, ProfileId } from "../types";
 import { cleanContext, localTime } from "../entryFields";
 import { handleFormEscapeCancel } from "../formEscapeCancel";
+import { freeTextEntry } from "../freeTextEntry";
+import { logViewKey, viewMemory } from "../logViewMemory";
+import { isTouchScreen } from "../touchScreen";
+import { getKeyboardAddEntryInsertIndex } from "./dailyLogKeyboard";
+import { viewAfterAdd } from "./entryPlacement";
 import { useDictation } from "../useDictation";
 import { useLeavePage } from "../useLeavePage";
 import { Button } from "./ui/button";
@@ -51,7 +56,8 @@ type Step =
  * (the yes/no ones first: one tap each), with Save on every one.
  *
  * It writes to the day in the URL, the one being looked at when Add was
- * opened, or to today's log when opened from another page.
+ * opened, below the row selected there (at the end with none, or on a touch
+ * screen), or to the end of today's log when opened from another page.
  *
  * Keys: `Enter` saves (`Shift+Enter` breaks the line), `y` / `n` answer a
  * yes/no question, `Esc` goes back a question, and from the first one returns
@@ -147,16 +153,20 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     dictation.stop();
     const answers: Record<string, Answer> = { ...entry.answers };
     for (const field of timeFields) answers[field.id] = entry.time;
-    appData.addQuickAddEntry(profileId as ProfileId, date, {
-      type: "quick-add",
-      name: entry.text.trim(),
-      nutrition: { calories: 0, protein: 0, saturatedFat: 0, fiber: 0 },
-      freeText: true,
+    const item = freeTextEntry(entry.text, {
       context: cleanContext(entryFields, answers),
       // On a past day it goes without saying.
       eatenEarlier: entry.when === "earlier" && isLogToday ? true : undefined,
-      loggedAt: new Date().toISOString(),
     });
+    // Opened from a day of the log, it lands where the log's own Add would.
+    const fromThatLog = routeDate != null && viewMemory.dayKey === logViewKey(profileId, date);
+    const entries = appData.activeProfile?.dayLogs.find((day) => day.date === date)?.entries ?? [];
+    const insertIndex =
+      fromThatLog && !isTouchScreen()
+        ? getKeyboardAddEntryInsertIndex(entries, viewMemory.selection)
+        : undefined;
+    appData.addLogItem(profileId as ProfileId, date, item, insertIndex);
+    if (fromThatLog) Object.assign(viewMemory, viewAfterAdd(viewMemory, entries, item, insertIndex));
     keptText = "";
     keptCaret = [0, 0];
     // To the day it was written to, where the entry is.

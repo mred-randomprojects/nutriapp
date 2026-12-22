@@ -73,6 +73,9 @@ import { AddEntryDialog } from "./AddEntryDialog";
 import { ConfirmDialog } from "./ConfirmDialog";
 import type { PendingAction } from "./ConfirmDialog";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
+import { logViewKey, viewMemory } from "../logViewMemory";
+import { isTouchScreen, useIsTouchScreen } from "../touchScreen";
+import { openSectionAt, viewAfterAdd } from "./entryPlacement";
 import { useHasUnsavedChanges, useUnsavedChanges } from "../unsavedChanges";
 import { handleFormEscapeCancel, isFormEscapeCancel } from "../formEscapeCancel";
 import { useOptionListKeyboard } from "../useOptionListKeyboard";
@@ -167,7 +170,7 @@ function isToday(date: Date): boolean {
   return formatDate(date) === currentLogDayKey();
 }
 
-/** `Space`: the big Add (`/add`, always today's log). The Add dialog is `a`. */
+/** `Space`: the big Add (`/add`), placed like the Add dialog, which is `a`. */
 function isWriteWhatYouAteShortcut(event: KeyboardEvent): boolean {
   return (
     event.code === "Space" ||
@@ -302,22 +305,6 @@ interface SortableItemProps {
   children: React.ReactNode;
 }
 
-const COARSE_POINTER_QUERY = "(hover: none) and (pointer: coarse)";
-
-/** True on a touch screen (phone, tablet), where a grip per row is clutter. */
-function useIsTouchScreen(): boolean {
-  const [isTouch, setIsTouch] = useState(
-    () => typeof window !== "undefined" && window.matchMedia(COARSE_POINTER_QUERY).matches,
-  );
-  useEffect(() => {
-    const query = window.matchMedia(COARSE_POINTER_QUERY);
-    const onChange = () => setIsTouch(query.matches);
-    query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
-  }, []);
-  return isTouch;
-}
-
 /**
  * A reorderable row. With a mouse it has a grip; on a touch screen there is no
  * grip and a long press anywhere on the row picks it up (the TouchSensor's
@@ -332,7 +319,7 @@ export function SortableItem({
   onNodeRef,
   children,
 }: SortableItemProps) {
-  const isTouchScreen = useIsTouchScreen();
+  const onTouchScreen = useIsTouchScreen();
   const {
     attributes,
     listeners,
@@ -368,7 +355,7 @@ export function SortableItem({
   // start a drag on any 5 px swipe and steal the page's scroll.
   const startTouchDrag = listeners?.onTouchStart;
   const rowDragListeners =
-    isTouchScreen && !isLocked && startTouchDrag
+    onTouchScreen && !isLocked && startTouchDrag
       ? {
           onTouchStart: (event: React.TouchEvent<HTMLDivElement>) => {
             startTouchDrag(event);
@@ -403,7 +390,7 @@ export function SortableItem({
         transition: transition ?? undefined,
       }}
     >
-      {!isLocked && !isTouchScreen && (
+      {!isLocked && !onTouchScreen && (
         <button
           className="touch-none p-1 text-muted-foreground"
           aria-label="Drag to reorder"
@@ -1981,37 +1968,13 @@ function EntryShortcutPanel({ selectedCount }: EntryShortcutPanelProps) {
   );
 }
 
-/**
- * How the log was left, so that leaving it (for Add, another tab) and coming
- * back finds it the same: the selected rows, what was collapsed or unlocked,
- * and the scroll. Lives as long as the page is loaded.
- */
-interface LogViewMemory {
-  /** The profile and day the selection and the scroll belong to. */
-  dayKey: string | null;
-  selection: EntrySelectionState;
-  scrollY: number;
-  collapsedSections: Set<LogEntryId>;
-  editModeByDate: Map<string, boolean>;
-}
-
-const viewMemory: LogViewMemory = {
-  dayKey: null,
-  selection: emptyEntrySelection,
-  scrollY: 0,
-  collapsedSections: new Set(),
-  editModeByDate: new Map(),
-};
-
 export function DailyLog({ appData }: DailyLogProps) {
   const navigate = useNavigate();
   const { date: routeDateParam } = useParams<{ date: string }>();
   const {
     activeProfile,
     foodsMap,
-    addLogEntry,
-    addQuickAddEntry,
-    addSeparator,
+    addLogItem,
     insertLogItems,
     removeLogEntry,
     removeLogEntries,
@@ -2045,7 +2008,7 @@ export function DailyLog({ appData }: DailyLogProps) {
     setEntryViewState(view);
     saveEntryView(view);
   }, []);
-  const viewDayKey = `${activeProfile?.id ?? ""}/${formatDate(selectedDate)}`;
+  const viewDayKey = logViewKey(activeProfile?.id, formatDate(selectedDate));
   const [entrySelection, setEntrySelection] = useState<EntrySelectionState>(() =>
     viewMemory.dayKey === viewDayKey ? viewMemory.selection : emptyEntrySelection,
   );
@@ -2312,20 +2275,11 @@ export function DailyLog({ appData }: DailyLogProps) {
     (items: ReadonlyArray<DayLogItem>, insertIndex: number, label: string) => {
       if (activeProfile == null) return;
       insertLogItems(activeProfile.id as ProfileId, dateStr, items, insertIndex, label);
-      // Rows pasted below a collapsed section's header land inside it: open
-      // it, or they would be selected and out of sight.
-      const focusedId = entrySelection.focusedId;
-      if (focusedId != null && collapsedSections.has(focusedId)) {
-        setCollapsedSections((prev) => {
-          const next = new Set(prev);
-          next.delete(focusedId);
-          return next;
-        });
-      }
+      setCollapsedSections((prev) => openSectionAt(prev, dayLog?.entries ?? [], insertIndex));
       const selection = selectInsertedItems(items);
       if (selection != null) setEntrySelection(selection);
     },
-    [activeProfile, collapsedSections, dateStr, entrySelection.focusedId, insertLogItems],
+    [activeProfile, dateStr, dayLog, insertLogItems],
   );
 
   const pasteEntries = useCallback(() => {
@@ -3078,7 +3032,7 @@ export function DailyLog({ appData }: DailyLogProps) {
               </div>
             )}
           </div>
-          <Button size="sm" variant="outline" className="px-2 sm:px-3" aria-label="Add a food" onClick={() => openAddEntry()}>
+          <Button size="sm" variant="outline" className="px-2 sm:px-3" aria-label="Add a food" onClick={() => (isTouchScreen() ? openAddEntry() : addBelowFocusedEntry())}>
             <Plus className="h-4 w-4 sm:mr-1" />
             <span className="hidden sm:inline">Add food</span>
           </Button>
@@ -3435,42 +3389,15 @@ export function DailyLog({ appData }: DailyLogProps) {
         }}
         appData={appData}
         onAddItem={(item, insertIndex) => {
-          const profileId = activeProfile.id as ProfileId;
-          if (item.type === "separator") {
-            addSeparator(profileId, dateStr, item.label, insertIndex);
-          } else if (item.type === "quick-add") {
-            addQuickAddEntry(
-              profileId,
-              dateStr,
-              {
-                type: "quick-add",
-                name: item.name,
-                nutrition: item.nutrition,
-                notes: item.notes,
-                isBudgeted: item.isBudgeted,
-                context: item.context,
-                loggedAt: item.loggedAt,
-                freeText: item.freeText,
-                eatenEarlier: item.eatenEarlier,
-              },
-              insertIndex,
-            );
-          } else {
-            addLogEntry(
-              profileId,
-              dateStr,
-              {
-                foodId: item.foodId,
-                grams: item.grams,
-                units: item.units,
-                notes: item.notes,
-                isBudgeted: item.isBudgeted,
-                context: item.context,
-                loggedAt: item.loggedAt,
-              },
-              insertIndex,
-            );
-          }
+          addLogItem(activeProfile.id as ProfileId, dateStr, item, insertIndex);
+          const view = viewAfterAdd(
+            { selection: entrySelection, collapsedSections },
+            dayLog?.entries ?? [],
+            item,
+            insertIndex,
+          );
+          setEntrySelection(view.selection);
+          setCollapsedSections(view.collapsedSections);
         }}
         insertIndex={addEntryInsertIndex}
         entryFields={activeProfile.entryFields}

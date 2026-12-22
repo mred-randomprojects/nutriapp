@@ -14,6 +14,8 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 | Which day is "today": the log's day starts at 04:00 (`currentLogDayKey`; never `new Date()` for a log date) | `src/logDay.ts` |
 | Daily log page, entry cards (`EntryCardLayout`) | `src/components/DailyLog.tsx` |
 | Add dialog (foods / quick add / section / free text) | `src/components/AddEntryDialog.tsx` |
+| Where an added entry lands and what is selected after, for every way of adding (`viewAfterAdd`; on a touch screen always at the end, unless a row's menu names the place) | `src/components/entryPlacement.ts`, `src/logViewMemory.ts` (the log's view, read by `AddPage`), `src/touchScreen.ts` |
+| Building a free-text entry | `src/freeTextEntry.ts` |
 | Entry fields: per-profile questions asked when logging, answers on each entry (`context`, keyed by field id) | `src/entryFields.ts`, `EntryFieldInputs.tsx`, `EntryFieldsEditor.tsx` (Profiles page) |
 | Sync: field-wise merge, entry by entry; unknown optional fields pass through | `src/syncMerge.ts`, `src/syncEngine.ts`, `src/cloudDoc.ts` |
 | MCP server tools + instructions | `cli/mcp.ts`, `cli/ops.ts` |
@@ -27,7 +29,7 @@ Free-text entries are quick adds with `freeText: true` and zero nutrition: the a
 from the Add dialog's search box (Enter when nothing matches, ⌘Enter otherwise); Claude
 interprets them through the MCP (instructions in `cli/mcp.ts`). New entries carry `loggedAt`.
 
-Pages that open from anywhere (`/add`, `/foods/new`) cancel through `src/useLeavePage.ts`, back to where they were opened; never `navigate` to a fixed page on cancel. The log keeps how it was left (selected rows, scroll, collapsed sections, unlocked days) in `viewMemory` (`DailyLog.tsx`): new view state that should survive a trip to another page goes there.
+Pages that open from anywhere (`/add`, `/foods/new`) cancel through `src/useLeavePage.ts`, back to where they were opened; never `navigate` to a fixed page on cancel. The log keeps how it was left (selected rows, scroll, collapsed sections, unlocked days) in `viewMemory` (`src/logViewMemory.ts`): new view state that should survive a trip to another page goes there.
 
 ## Commands and gotchas
 

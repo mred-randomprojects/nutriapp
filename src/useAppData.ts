@@ -24,7 +24,6 @@ import type {
   MealPlanId,
   QuickAddEntry,
   SavedMealPlan,
-  SectionSeparator,
   UserMetrics,
   WakeSleepSchedule,
   WeeklyMealPlan,
@@ -118,21 +117,6 @@ function makeBudgetedPlanEntries(entries: ReadonlyArray<DayLogItem>): DayLogItem
       isBudgeted: true,
     };
   });
-}
-
-function insertDayLogItem(
-  entries: ReadonlyArray<DayLogItem>,
-  item: DayLogItem,
-  insertIndex?: number,
-): DayLogItem[] {
-  if (insertIndex == null) return [...entries, item];
-
-  const safeIndex = Math.max(0, Math.min(insertIndex, entries.length));
-  return [
-    ...entries.slice(0, safeIndex),
-    item,
-    ...entries.slice(safeIndex),
-  ];
 }
 
 /**
@@ -432,14 +416,21 @@ export function useAppData(uid: string) {
 
   // --- Day log entries ---
 
-  const appendToDayLog = useCallback(
+  /** Adds one finished row (a food, a quick add, a section), at the end without an index. */
+  const addLogItem = useCallback(
     (
       profileId: ProfileId,
       date: string,
       item: DayLogItem,
-      label: string,
       insertIndex?: number,
     ) => {
+      let label: string;
+      if (item.type === "separator") label = `Add section “${item.label}”`;
+      else if (item.type === "quick-add") label = `Quick add “${item.name}”`;
+      else {
+        const foodName = allFoods.find((f) => f.id === item.foodId)?.name;
+        label = foodName != null ? `Add ${foodName}` : "Add entry";
+      }
       commit({
         ...data,
         profiles: data.profiles.map((p) => {
@@ -452,7 +443,7 @@ export function useAppData(uid: string) {
                 dl.date === date
                   ? {
                       ...dl,
-                      entries: insertDayLogItem(dl.entries, item, insertIndex),
+                      entries: insertItemsAt(dl.entries, [item], insertIndex ?? dl.entries.length),
                     }
                   : dl,
               ),
@@ -463,7 +454,7 @@ export function useAppData(uid: string) {
         }),
       }, label);
     },
-    [data, commit],
+    [allFoods, data, commit],
   );
 
   /**
@@ -501,74 +492,6 @@ export function useAppData(uid: string) {
       }, label);
     },
     [data, commit],
-  );
-
-  const addLogEntry = useCallback(
-    (
-      profileId: ProfileId,
-      date: string,
-      entry: Omit<LogEntry, "id">,
-      insertIndex?: number,
-    ) => {
-      const newEntry: LogEntry = {
-        ...entry,
-        id: generateId() as LogEntryId,
-      };
-      const foodName = allFoods.find((f) => f.id === entry.foodId)?.name;
-      appendToDayLog(
-        profileId,
-        date,
-        newEntry,
-        foodName != null ? `Add ${foodName}` : "Add entry",
-        insertIndex,
-      );
-    },
-    [appendToDayLog, allFoods],
-  );
-
-  const addSeparator = useCallback(
-    (
-      profileId: ProfileId,
-      date: string,
-      label: string,
-      insertIndex?: number,
-    ) => {
-      const separator: SectionSeparator = {
-        type: "separator",
-        id: generateId() as LogEntryId,
-        label,
-      };
-      appendToDayLog(
-        profileId,
-        date,
-        separator,
-        `Add section “${label}”`,
-        insertIndex,
-      );
-    },
-    [appendToDayLog],
-  );
-
-  const addQuickAddEntry = useCallback(
-    (
-      profileId: ProfileId,
-      date: string,
-      entry: Omit<QuickAddEntry, "id">,
-      insertIndex?: number,
-    ) => {
-      const newEntry: QuickAddEntry = {
-        ...entry,
-        id: generateId() as LogEntryId,
-      };
-      appendToDayLog(
-        profileId,
-        date,
-        newEntry,
-        `Quick add “${entry.name}”`,
-        insertIndex,
-      );
-    },
-    [appendToDayLog],
   );
 
   const removeLogEntry = useCallback(
@@ -1002,9 +925,7 @@ export function useAppData(uid: string) {
     renameProfile,
     updateProfileGoals,
     setProfileEntryFields,
-    addLogEntry,
-    addQuickAddEntry,
-    addSeparator,
+    addLogItem,
     insertLogItems,
     removeLogEntry,
     removeLogEntries,

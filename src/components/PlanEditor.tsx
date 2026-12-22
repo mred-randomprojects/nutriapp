@@ -1,3 +1,5 @@
+import { isTouchScreen } from "../touchScreen";
+import { viewAfterAdd } from "./entryPlacement";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router-dom";
@@ -245,13 +247,22 @@ export function PlanEditor({ appData }: PlanEditorProps) {
     setAddDialogOpen(true);
   }, []);
 
-  const addItem = useCallback((item: DayLogItem, insertIndex?: number) => {
-    setEntries((prev) => {
-      if (insertIndex == null) return [...prev, item];
-      const safeIndex = Math.max(0, Math.min(insertIndex, prev.length));
-      return [...prev.slice(0, safeIndex), item, ...prev.slice(safeIndex)];
-    });
-  }, []);
+  /** Every add that names no place: below the selected row, or at the end. */
+  const addBelowFocusedEntry = useCallback(
+    () => openAddEntry(getKeyboardAddEntryInsertIndex(entries, entrySelection)),
+    [entries, entrySelection, openAddEntry],
+  );
+
+  const addItem = useCallback(
+    (item: DayLogItem, insertIndex?: number) => {
+      setEntries((prev) => insertItemsAt(prev, [item], insertIndex ?? prev.length));
+      setEntrySelection(
+        (prev) =>
+          viewAfterAdd({ selection: prev, collapsedSections: new Set() }, entries, item, insertIndex).selection,
+      );
+    },
+    [entries],
+  );
 
   const removeEntries = useCallback(
     (ids: ReadonlyArray<LogEntryId>) => {
@@ -403,7 +414,7 @@ export function PlanEditor({ appData }: PlanEditorProps) {
           // page's own "add" when nothing has claimed it.
           if (isInteractiveShortcutTarget(e.target)) return;
           e.preventDefault();
-          if (!e.repeat) openAddEntry();
+          if (!e.repeat) addBelowFocusedEntry();
         }
         return;
       }
@@ -450,7 +461,7 @@ export function PlanEditor({ appData }: PlanEditorProps) {
       } else if (action.type === "toggle-budgeted") {
         toggleBudgetedForSelection();
       } else if (action.type === "add-below") {
-        openAddEntry(getKeyboardAddEntryInsertIndex(entries, entrySelection));
+        addBelowFocusedEntry();
       } else if (action.type === "copy-selection") {
         copySelection();
       } else if (action.type === "paste") {
@@ -463,13 +474,13 @@ export function PlanEditor({ appData }: PlanEditorProps) {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [
+    addBelowFocusedEntry,
     addDialogOpen,
     copySelection,
     duplicateSelection,
     entries,
     entrySelection,
     moveSelection,
-    openAddEntry,
     pasteClipboard,
     removeEntries,
     requestEditSelectedEntry,
@@ -590,7 +601,7 @@ export function PlanEditor({ appData }: PlanEditorProps) {
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-semibold">Entries</h2>
-        <Button size="sm" variant="outline" onClick={() => openAddEntry()}>
+        <Button size="sm" variant="outline" onClick={() => (isTouchScreen() ? openAddEntry() : addBelowFocusedEntry())}>
           <Plus className="mr-1 h-4 w-4" />
           Add
         </Button>
