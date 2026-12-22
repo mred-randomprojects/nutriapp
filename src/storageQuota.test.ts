@@ -9,6 +9,7 @@ import {
   isQuotaError,
   storageSpaceMessage,
   storageUsage,
+  storedBytes,
 } from "./storageQuota.js";
 
 function memoryStorage(entries: Record<string, string>): Storage {
@@ -39,7 +40,7 @@ function useLocalStorage(storage: Storage): void {
 }
 
 describe("storageUsage", () => {
-  it("splits the site's bytes into this app's and everybody else's (UTF-16: chars × 2)", () => {
+  it("splits the site's bytes into this app's and everybody else's", () => {
     useLocalStorage(
       memoryStorage({
         "nutriapp-data": "x".repeat(100),
@@ -50,8 +51,8 @@ describe("storageUsage", () => {
     );
 
     assert.deepEqual(storageUsage(isNutriAppKey), {
-      mine: ("nutriapp-data".length + 100 + "nutriapp:food-form-draft:new".length + 2) * 2,
-      others: ("fulbito-data".length + 1000 + "execute:tasks".length + 10) * 2,
+      mine: "nutriapp-data".length + 100 + "nutriapp:food-form-draft:new".length + 2,
+      others: "fulbito-data".length + 1000 + "execute:tasks".length + 10,
     });
   });
 
@@ -65,6 +66,18 @@ describe("storageUsage", () => {
     useLocalStorage(blocked);
 
     assert.deepEqual(storageUsage(isNutriAppKey), { mine: 0, others: 0 });
+  });
+});
+
+describe("storedBytes", () => {
+  it("counts characters in Chromium", () => {
+    assert.equal(storedBytes("café", true), 4);
+    assert.equal(storedBytes("a → b", true), 5);
+  });
+
+  it("counts 2 bytes a character elsewhere, once a string leaves Latin-1", () => {
+    assert.equal(storedBytes("café", false), 4);
+    assert.equal(storedBytes("a → b", false), 10);
   });
 });
 
@@ -89,23 +102,22 @@ describe("isQuotaError", () => {
 });
 
 describe("storageSpaceMessage", () => {
-  it("says how the shared ~5 MB is split", () => {
+  it("says how the shared 5 MB is split", () => {
     const message = storageSpaceMessage({ mine: 512 * 1024, others: 4 * 1024 * 1024 }, "full");
     assert.ok(message.startsWith("This browser is out of space for this site."));
     assert.ok(
       message.includes(
-        "All apps on mred-randomprojects.github.io share about 5 MB: this one uses 512.0 KB, the others 4.00 MB.",
+        "All apps on mred-randomprojects.github.io share 5 MB for theirs: this one uses 512.0 KB, the others 4.00 MB.",
       ),
     );
   });
 
-  it("only suggests deleting profiles when NutriApp holds at least half", () => {
-    const mostlyOthers = storageSpaceMessage({ mine: 100, others: 200 }, "full");
-    assert.ok(!mostlyOthers.includes("delete"));
-    assert.ok(mostlyOthers.includes("Download a backup"));
-
-    const mostlyMine = storageSpaceMessage({ mine: 200, others: 200 }, "full");
-    assert.ok(mostlyMine.includes("delete old profiles"));
+  it("says the log is in the cloud and never suggests deleting, which would sync", () => {
+    for (const split of [{ mine: 100, others: 200 }, { mine: 200, others: 100 }]) {
+      const message = storageSpaceMessage(split, "full");
+      assert.ok(message.includes("syncs to the cloud"));
+      assert.ok(!message.includes("delete"));
+    }
   });
 
   it("words the meter's warning as almost full", () => {

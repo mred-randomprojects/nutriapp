@@ -21,7 +21,7 @@ function mirrorSummary(state: MirrorState): string {
     case "failed":
       return `IndexedDB copy: could not be checked (${state.error}).`;
     case "identical":
-      return `IndexedDB copy: identical to localStorage (${state.report.keys} keys, ${formatBytes(state.report.chars * 2)}).`;
+      return `IndexedDB copy: identical to localStorage (${state.report.keys} keys).`;
     case "different":
       return `IndexedDB copy: DIFFERENT from localStorage in ${state.report.mismatched.join(", ")}. Nothing was lost: localStorage still holds everything.`;
   }
@@ -38,7 +38,7 @@ function StorageDetails() {
     <div className="space-y-2 rounded-lg border border-border bg-card p-4 text-xs text-muted-foreground">
       <p className="text-sm font-medium text-foreground">Storage on this device</p>
       <p>
-        Every app on mred-randomprojects.github.io shares about{" "}
+        Every app on mred-randomprojects.github.io shares{" "}
         {formatBytes(ORIGIN_QUOTA_BYTES)} of localStorage:
       </p>
       <ul className="space-y-0.5">

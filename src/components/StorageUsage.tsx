@@ -8,7 +8,7 @@ import {
 import { Progress } from "./ui/progress";
 
 export function StorageUsage() {
-  // The ~5 MB is shared by every app on mred-randomprojects.github.io, so the
+  // The 5 MB is shared by every app on mred-randomprojects.github.io, so the
   // bar shows the site's total and the label says whose bytes they are.
   const split = storageUsage(isNutriAppKey);
   const usedBytes = split.mine + split.others;

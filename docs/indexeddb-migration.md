@@ -27,9 +27,10 @@ measured from its cloud copy, which holds the same `AppData`:
 | `nutriapp-sync:<uid>`, `nutriapp-data-owner`, form drafts | small |
 
 So NutriApp keeps **two full copies**, about 1.33 M chars, which the app's
-meter counts as 2.66 MB (UTF-16, chars × 2) of the 5 MB. Whether Safari
-counts Latin-1 text at 1 or 2 bytes per char is not verified; the meter
-assumes 2, which errs on the safe side.
+meter counts as 2.66 MB (UTF-16, chars × 2) of the 5 MB. The meter was
+wrong until 2026-12-21: the limit is 5,242,880 characters in Chromium, and in
+WebKit 5,242,880 bytes at 1 per char for an all-Latin-1 string and 2 for any
+other (measured; `storedBytes` in `src/storageQuota.ts`).
 
 The other apps' keys, from their source (sizes are only known on the device;
 the Account page now shows the breakdown by app, see Phase 0):

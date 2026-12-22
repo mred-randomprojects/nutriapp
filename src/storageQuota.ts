@@ -1,5 +1,21 @@
-/** Every app on mred-randomprojects.github.io shares one ~5 MB localStorage. */
-export const ORIGIN_QUOTA_BYTES = 5 * 1024 * 1024; // the meters count UTF-16: chars × 2
+/** Every app on mred-randomprojects.github.io shares one 5 MB localStorage. */
+export const ORIGIN_QUOTA_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Chromium's limit is 5,242,880 characters, whatever they are. WebKit's is
+ * 5,242,880 bytes, at 1 byte a character for a string that is all Latin-1 and
+ * 2 for one holding anything else (an arrow, an emoji). Measured by filling
+ * localStorage, also across relaunches, in Chromium 151 and WebKit 26
+ * (2026-12-21). Other engines get WebKit's count, the stricter one.
+ */
+function countsCharacters(): boolean {
+  return typeof navigator !== "undefined" && /\bChrome\//.test(navigator.userAgent ?? "");
+}
+
+/** What `text` takes of ORIGIN_QUOTA_BYTES in this browser. */
+export function storedBytes(text: string, byCharacter: boolean = countsCharacters()): number {
+  return byCharacter || !/[\u0100-\uffff]/.test(text) ? text.length : text.length * 2;
+}
 
 export function isQuotaError(e: unknown): boolean {
   return (
@@ -13,7 +29,7 @@ export interface StorageSplit {
   others: number;
 }
 
-/** This app's bytes vs. everybody else's. Reads lengths only. */
+/** This app's bytes vs. everybody else's. */
 export function storageUsage(isMine: (key: string) => boolean): StorageSplit {
   let mine = 0;
   let others = 0;
@@ -21,7 +37,7 @@ export function storageUsage(isMine: (key: string) => boolean): StorageSplit {
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
       if (key === null) continue;
-      const bytes = (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
+      const bytes = storedBytes(key) + storedBytes(localStorage.getItem(key) ?? "");
       if (isMine(key)) mine += bytes;
       else others += bytes;
     }
@@ -57,7 +73,7 @@ export function appOfKey(key: string): string {
   return "Unknown";
 }
 
-/** Each app's share of the origin's localStorage, biggest first. Reads lengths only. */
+/** Each app's share of the origin's localStorage, biggest first. */
 export function storageByApp(): { app: string; bytes: number; keys: number }[] {
   const byApp = new Map<string, { bytes: number; keys: number }>();
   try {
@@ -66,7 +82,7 @@ export function storageByApp(): { app: string; bytes: number; keys: number }[] {
       if (key === null) continue;
       const app = appOfKey(key);
       const entry = byApp.get(app) ?? { bytes: 0, keys: 0 };
-      entry.bytes += (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
+      entry.bytes += storedBytes(key) + storedBytes(localStorage.getItem(key) ?? "");
       entry.keys += 1;
       byApp.set(app, entry);
     }
@@ -91,25 +107,21 @@ export function formatBytes(bytes: number): string {
 }
 
 /**
- * What to tell the user when the shared quota is full or nearly full. Only
- * points at NutriApp's own profiles when NutriApp holds at least half of it.
+ * What to tell the user when the shared quota is full or nearly full. It never
+ * suggests deleting anything: a delete here syncs, so it would take the data
+ * out of the cloud too.
  */
 export function storageSpaceMessage(split: StorageSplit, state: "full" | "almost-full"): string {
   const lead =
     state === "full"
       ? "This browser is out of space for this site."
       : "This browser is almost out of space for this site.";
-  const share = `All apps on mred-randomprojects.github.io share about 5 MB: this one uses ${formatBytes(split.mine)}, the others ${formatBytes(split.others)}.`;
-  const advice =
-    split.mine >= split.others
-      ? "Download a backup from Account, then delete old profiles to free space."
-      : "Most of it is other apps' data. Download a backup from Account to be safe.";
-  return `${lead} ${share} ${advice}`;
+  const share = `Your log syncs to the cloud; this is only the offline copy on this device. All apps on mred-randomprojects.github.io share 5 MB for theirs: this one uses ${formatBytes(split.mine)}, the others ${formatBytes(split.others)}.`;
+  return `${lead} ${share}`;
 }
 
 /**
- * What an IndexedDB record takes, counted the way the localStorage meter
- * counts: its text, as JSON for anything that is not a string, at 2 bytes a
+ * What an IndexedDB record takes: its text, as JSON for anything that is not a string, at 2 bytes a
  * char. The browser keeps its own encoding on disk, so this is an
  * approximation.
  */
