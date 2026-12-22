@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { format, parseISO } from "date-fns";
 import { currentLogDayKey, validDayKey } from "../logDay";
-import { ChevronLeft, ChevronRight, Mic, Square, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { AppDataHandle } from "../appDataType";
 import type { EntryFieldDef, ProfileId } from "../types";
 import { cleanContext, localTime } from "../entryFields";
@@ -12,14 +12,10 @@ import { logViewKey, viewMemory } from "../logViewMemory";
 import { isTouchScreen } from "../touchScreen";
 import { getKeyboardAddEntryInsertIndex } from "./dailyLogKeyboard";
 import { viewAfterAdd } from "./entryPlacement";
-import { useDictation } from "../useDictation";
 import { useLeavePage } from "../useLeavePage";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { cn } from "@/lib/utils";
-
-/** Dictation language: Max says what he ate in Spanish. */
-const DICTATION_LANG = "es-AR";
 
 type Answer = string | boolean | undefined;
 
@@ -74,7 +70,6 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   const pageRef = useRef<HTMLDivElement>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const textBeforeDictationRef = useRef("");
 
   const profileId = appData.data.activeProfileId;
   const entryFields = appData.activeProfile?.entryFields ?? [];
@@ -102,12 +97,6 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
     });
   }
 
-  const dictation = useDictation(DICTATION_LANG, (spoken) => {
-    const before = textBeforeDictationRef.current;
-    const text = before.length > 0 && spoken.length > 0 ? `${before} ${spoken}` : before + spoken;
-    setDraft((current) => ({ ...current, text }));
-  });
-
   // A tapped answer's button goes away with its question; without this the
   // focus would go with it, and `Esc` would stop working.
   useEffect(() => {
@@ -119,7 +108,6 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
 
   /** Nothing saved: back to where Add was opened. */
   function leave() {
-    dictation.stop();
     leavePage();
   }
 
@@ -134,23 +122,12 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   }
 
   function next() {
-    dictation.stop();
     if (!hasText || isLast) return;
     setStepIndex(stepIndex + 1);
   }
 
-  function toggleDictation() {
-    if (dictation.listening) {
-      dictation.stop();
-      return;
-    }
-    textBeforeDictationRef.current = draft.text.trim();
-    dictation.start();
-  }
-
   function save(entry: Draft = draft) {
     if (!canSave || profileId == null) return;
-    dictation.stop();
     const answers: Record<string, Answer> = { ...entry.answers };
     for (const field of timeFields) answers[field.id] = entry.time;
     const item = freeTextEntry(entry.text, {
@@ -177,7 +154,6 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
   /** Stamp the time and go on to the questions; with none to ask, that's it. */
   function ateJustNow() {
     if (!canSave) return;
-    dictation.stop();
     const stamped: Draft = { ...draft, when: "now", time: localTime(new Date()) };
     if (questions.length === 0) {
       save(stamped);
@@ -189,7 +165,6 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
 
   function ateBefore() {
     if (!canSave) return;
-    dictation.stop();
     setDraft((current) => ({ ...current, when: "earlier", time: "" }));
     setStepIndex(1);
   }
@@ -264,30 +239,6 @@ export function AddPage({ appData }: { appData: AppDataHandle }) {
           aria-label="What you ate"
           className="w-full resize-none rounded-xl border border-input bg-background px-4 py-3 text-lg placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
         />
-        {dictation.supported && (
-          <div className="flex flex-col items-center gap-2">
-            <button
-              type="button"
-              aria-label={dictation.listening ? "Stop dictation" : "Say it"}
-              aria-pressed={dictation.listening}
-              onClick={toggleDictation}
-              className={cn(
-                "flex h-16 w-16 items-center justify-center rounded-full transition-colors",
-                dictation.listening
-                  ? "animate-pulse bg-red-500 text-white"
-                  : "bg-muted text-foreground hover:bg-accent",
-              )}
-            >
-              {dictation.listening ? <Square className="h-5 w-5 fill-current" /> : <Mic className="h-6 w-6" />}
-            </button>
-            <span className="text-xs text-muted-foreground">
-              {dictation.listening ? "Listening… tap to stop" : "Or say it"}
-            </span>
-          </div>
-        )}
-        {dictation.error != null && (
-          <p className="text-center text-sm text-destructive">{dictation.error}</p>
-        )}
       </div>
     );
   } else if (step.kind === "time") {
