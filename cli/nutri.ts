@@ -16,7 +16,7 @@
 import { randomUUID } from "node:crypto";
 import { profilesWithAddedEntry } from "../src/addEntry.js";
 import { EstimateError, listDay } from "../src/estimateEntry.js";
-import { PROFILE, readDoc } from "./firestore.js";
+import { cloud, PROFILE } from "./firestore.js";
 import { addMeal, estimateEntry, planEstimate } from "./ops.js";
 
 function flag(args: string[], name: string): string | null {
@@ -51,7 +51,7 @@ const USAGE =
 async function main(argv: string[]): Promise<void> {
   const [cmd, date, ...rest] = argv;
   if (cmd === "show" && date) {
-    const doc = await readDoc();
+    const doc = await cloud.read();
     for (const e of listDay(doc, PROFILE, date)) {
       const kcal = e.type === "quick-add" ? `${e.calories ?? 0} kcal` : "";
       console.log(`${e.type.padEnd(9)} ${e.id}  ${e.name}  ${kcal}${e.budgeted ? "  (plan)" : ""}`);
@@ -61,7 +61,7 @@ async function main(argv: string[]): Promise<void> {
   if (cmd === "estimate" && date && rest[0] != null) {
     const [entryId, ...opts] = rest;
     const input = { date, entryId, nutrition: nutritionFlags(opts), notes: flag(opts, "--note"), force: opts.includes("--force") };
-    const doc = await readDoc();
+    const doc = await cloud.read();
     planEstimate(doc, input); // throws on anything it refuses
     const name = listDay(doc, PROFILE, date).find((e) => e.id === entryId)?.name;
     console.log(`${date} · ${name}\n  → ${JSON.stringify(input.nutrition)}${input.notes != null ? `\n  notes: ${input.notes}` : ""}`);
@@ -85,7 +85,7 @@ async function main(argv: string[]): Promise<void> {
       planned: rest.includes("--planned"),
     };
     // Plans it on the current document first, so a dry run refuses what the write would.
-    profilesWithAddedEntry(await readDoc(), PROFILE, date, { id: randomUUID(), name, nutrition: input.nutrition, notes: input.notes, budgeted: input.planned }, input.section);
+    profilesWithAddedEntry(await cloud.read(), PROFILE, date, { id: randomUUID(), name, nutrition: input.nutrition, notes: input.notes, budgeted: input.planned }, input.section);
     console.log(`${date}${input.section != null ? ` · ${input.section}` : ""} + ${name}\n  → ${JSON.stringify(input.nutrition)}`);
     if (!rest.includes("--write")) {
       console.log("Dry run: nothing written. Add --write to save it.");

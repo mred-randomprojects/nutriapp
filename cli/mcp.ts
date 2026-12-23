@@ -15,16 +15,15 @@
  * what changed and the totals; the whole day only from nutriapp_show_day.
  *
  * Registered in Claude Code with scripts/mcp.sh (see the README). The
- * protocol is small enough to speak by hand: newline-delimited JSON-RPC 2.0
- * on stdin/stdout; stdout carries nothing else, so logs go to stderr.
+ * protocol is cli/kit.ts, shared by every program's connector.
  */
-import { createInterface } from "node:readline";
 import type { NutritionValues } from "../src/types.js";
 import { sumViewEntries, type DayView, type DayViewEntry } from "../src/dayView.js";
 import { currentLogDayKey } from "../src/logDay.js";
 import { EstimateError } from "../src/estimateEntry.js";
 import { cleanImageUrl, type FoodNutrition, type FoodPatch } from "../src/foodsEdit.js";
 import { PROFILE } from "./firestore.js";
+import { isPlain, start } from "./kit.js";
 import type { Food } from "../src/types.js";
 import type { EntryEdit } from "../src/dayEdit.js";
 import {
@@ -42,8 +41,6 @@ import {
   type MealItem,
   type WriteResult,
 } from "./ops.js";
-
-const SUPPORTED_PROTOCOLS = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const INSTRUCTIONS = `Max's food log in NutriApp (profile "${PROFILE}"). When Max says what was eaten, log it; don't ask for numbers Max wouldn't know.
 - A meal is one search and one write. First nutriapp_find_foods with queries: every component at once (["muslo", "fideos", "queso rallado", "nuez"]); its answer also lists the day's sections and what is planned in each, with ids, so nutriapp_show_day is not needed. Then nutriapp_log_meal with all the items, the section, and in replaces the planned entries the meal covers. It lands whole or not at all: after an error, nothing was written; fix it and send the whole meal again.
@@ -375,7 +372,7 @@ function ingredientsArg(args: Args): { foodId: string; grams: number }[] | null 
   if (v == null) return null;
   if (!Array.isArray(v)) throw new EstimateError("ingredients must be a list.");
   return v.map((item: unknown) => {
-    if (!isRecord(item)) throw new EstimateError("Each ingredient needs a food_id and grams.");
+    if (!isPlain(item)) throw new EstimateError("Each ingredient needs a food_id and grams.");
     return { foodId: reqString(item, "food_id"), grams: grams(item, "grams") };
   });
 }
@@ -421,7 +418,7 @@ function recordList(args: Args, key: string): Args[] {
   const v = args[key];
   if (!Array.isArray(v) || v.length === 0) throw new EstimateError(`${key} must be a list with at least one item.`);
   return v.map((item: unknown) => {
-    if (!isRecord(item)) throw new EstimateError(`Each of ${key} must be an object.`);
+    if (!isPlain(item)) throw new EstimateError(`Each of ${key} must be an object.`);
     return item;
   });
 }
@@ -701,93 +698,18 @@ async function callTool(name: string, args: Args): Promise<string> {
   }
 }
 
-type Id = string | number;
-interface Request {
-  jsonrpc: "2.0";
-  id?: Id;
-  method: string;
-  params?: Args;
-}
-
-function send(message: object): void {
-  process.stdout.write(`${JSON.stringify(message)}\n`);
-}
-
-function isRecord(v: unknown): v is Args {
-  return v != null && typeof v === "object" && !Array.isArray(v);
-}
-
-async function handle(req: Request): Promise<void> {
-  const reply = (result: object) => {
-    if (req.id != null) send({ jsonrpc: "2.0", id: req.id, result });
-  };
-  const fail = (code: number, message: string) => {
-    if (req.id != null) send({ jsonrpc: "2.0", id: req.id, error: { code, message } });
-  };
-  switch (req.method) {
-    case "initialize": {
-      const asked = req.params?.protocolVersion;
-      const version = typeof asked === "string" && SUPPORTED_PROTOCOLS.includes(asked) ? asked : SUPPORTED_PROTOCOLS[0];
-      reply({
-        protocolVersion: version,
-        capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "nutriapp", version: "1.1.0" },
-        instructions: INSTRUCTIONS,
-      });
-      return;
-    }
-    case "ping":
-      reply({});
-      return;
-    case "tools/list":
-      reply({ tools: TOOLS });
-      return;
-    case "tools/call": {
-      const name = req.params?.name;
-      const args = req.params?.arguments ?? {};
-      if (typeof name !== "string" || !isRecord(args)) {
-        fail(-32602, "tools/call needs a name and an arguments object.");
-        return;
-      }
-      try {
-        reply({ content: [{ type: "text", text: await callTool(name, args) }] });
-      } catch (error) {
-        const message = (error instanceof Error ? error.message : String(error)).replace("pass --force", "pass replace: true");
-        console.error(`[nutriapp] ${name} failed: ${message}`);
-        reply({ content: [{ type: "text", text: message }], isError: true });
-      }
-      return;
-    }
-    default:
-      if (req.method.startsWith("notifications/")) return;
-      fail(-32601, `Method not found: ${req.method}`);
-  }
-}
-
-const inFlight = new Set<Promise<void>>();
-const rl = createInterface({ input: process.stdin });
-rl.on("line", (line) => {
-  if (line.trim().length === 0) return;
-  let parsed: unknown;
+async function run(name: string, args: unknown): Promise<string> {
+  if (!isPlain(args)) throw new EstimateError("The arguments must be an object.");
   try {
-    parsed = JSON.parse(line);
-  } catch {
-    send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
-    return;
+    return await callTool(name, args);
+  } catch (error) {
+    throw new Error((error instanceof Error ? error.message : String(error)).replace("pass --force", "pass replace: true"));
   }
-  if (!isRecord(parsed) || typeof parsed.method !== "string") return; // a response or junk: nothing to answer
-  const req: Request = {
-    jsonrpc: "2.0",
-    id: typeof parsed.id === "string" || typeof parsed.id === "number" ? parsed.id : undefined,
-    method: parsed.method,
-    params: isRecord(parsed.params) ? parsed.params : undefined,
-  };
-  const job = handle(req)
-    .catch((error: unknown) => console.error("[nutriapp]", error))
-    .finally(() => inFlight.delete(job));
-  inFlight.add(job);
-});
-// The client closing stdin ends the server, but never in the middle of a write.
-rl.on("close", () => {
-  void Promise.allSettled([...inFlight]).then(() => process.exit(0));
+}
+
+start({
+  name: "nutriapp",
+  version: "2.0.0",
+  instructions: INSTRUCTIONS,
+  tools: TOOLS.map((tool) => ({ ...tool, run: (args) => run(tool.name, args) })),
 });

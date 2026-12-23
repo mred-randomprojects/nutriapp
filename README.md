@@ -247,9 +247,9 @@ A session already open keeps the server it started with: reconnect `nutriapp` in
 Every write goes straight to the cloud document (auth: your `gcloud` login),
 saves the whole document to `~/.nutriapp/backups/` first, writes with the
 document's update time as a precondition (if the app saved in between, nothing is
-written and it starts over once from a fresh read), and checks, before sending
-and on what Firestore stored, that the entries named (or the one new food) are
-all that changed. The app
+written and it starts over from a fresh read, twice at most), checks before sending
+that the entries named (or the one new food) are all that changes, and then that
+Firestore stored what was sent. The app
 takes it on its next pull (when its window gets the focus); day logs merge entry
 by entry, so a new entry survives edits another device still has pending.
 Code: `cli/`, `src/dayEdit.ts`, `src/addEntry.ts`, `src/estimateEntry.ts`,

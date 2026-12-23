@@ -1,11 +1,9 @@
 /**
- * The writes the terminal tools make, each one safe by construction:
- *   - before writing, the whole document is saved to ~/.nutriapp/backups/;
- *   - the write carries the document's update time as a precondition, so if
- *     the app saved in between, Firestore refuses it and nothing changes
- *     (the operation then starts over once, from a fresh read);
- *   - it checks, before sending and again on what Firestore stored, that the
- *     entries named are the only thing that changed.
+ * The writes the terminal tools make. cli/kit.ts makes each one safe: backup of
+ * the whole document, one request that lands whole or not at all and only if
+ * the app did not save in between (else it plans again), and a check of what
+ * was stored. Here, before sending, each operation checks that the entries
+ * named are the only thing it changes.
  */
 import { randomUUID } from "node:crypto";
 import type { EntryContext, Food, NutritionValues } from "../src/types.js";
@@ -34,7 +32,7 @@ import {
   type FsDocument,
   type FsValue,
 } from "../src/estimateEntry.js";
-import { PROFILE, StaleDocumentError, backupDoc, readDoc, writeFields } from "./firestore.js";
+import { cloud, PROFILE } from "./firestore.js";
 
 export interface WriteResult {
   /** The one entry (or food) written; the first one, when several were. */
@@ -59,31 +57,18 @@ interface Planned {
 }
 
 async function writeVerified(entryId: string, date: string, plan: (doc: FsDocument) => Planned): Promise<WriteResult> {
-  for (let attempt = 1; ; attempt++) {
-    const doc = await readDoc();
+  const { result, document, backup } = await cloud.write((doc) => {
     const planned = plan(doc);
     const problem = planned.check(doc, { ...doc.fields, ...planned.fields });
     if (problem != null) throw new EstimateError(`Refusing to write: ${problem}`);
-    const backup = backupDoc(doc);
-    let stored: FsDocument;
-    try {
-      stored = await writeFields(doc, planned.fields);
-    } catch (error) {
-      if (error instanceof StaleDocumentError && attempt < 2) continue;
-      throw error;
-    }
-    const check = planned.check(doc, stored.fields);
-    if (check != null) {
-      throw new Error(`Written, but the stored document is not what was expected (${check}). Restore from ${backup} if needed.`);
-    }
-    const entryIds = planned.entryIds ?? [entryId];
     const old = planned.removed != null && planned.removed.length > 0 ? dayView(doc, PROFILE, date).entries : [];
     const removed = (planned.removed ?? []).map((id) => {
       const entry = old.find((e) => e.id === id);
       return { name: entry?.name ?? id, section: entry?.section ?? null };
     });
-    return { entryId: entryIds[0] ?? entryId, entryIds, removed, backup, day: dayView(stored, PROFILE, date) };
-  }
+    return { changes: { fields: planned.fields }, result: { entryIds: planned.entryIds ?? [entryId], removed } };
+  });
+  return { entryId: result.entryIds[0] ?? entryId, ...result, backup, day: dayView(document, PROFILE, date) };
 }
 
 /** Answers by field label, as Claude passes them, turned into the entry's context keyed by field id. */
@@ -145,11 +130,11 @@ export function estimateEntry(input: EstimateInput): Promise<WriteResult> {
 }
 
 export async function showDay(date: string): Promise<DayView> {
-  return dayView(await readDoc(), PROFILE, date);
+  return dayView(await cloud.read(), PROFILE, date);
 }
 
 export async function searchFoods(query: string): Promise<Food[]> {
-  return findFoods(await readDoc(), query);
+  return findFoods(await cloud.read(), query);
 }
 
 export interface FoodsSearch {
@@ -162,7 +147,7 @@ export interface FoodsSearch {
 
 /** Several searches on one read, with the day they are for. */
 export async function searchFoodsForDay(queries: ReadonlyArray<string>, date: string): Promise<FoodsSearch> {
-  const doc = await readDoc();
+  const doc = await cloud.read();
   const all = liveFoods(doc);
   return { results: queries.map((q) => searchFoodNames(all, q)), all, day: dayView(doc, PROFILE, date) };
 }

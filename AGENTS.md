@@ -20,7 +20,7 @@ meals. Principles (keyboard grammar, focus model, shared origin): `CLAUDE.md`. U
 | Sync: field-wise merge, entry by entry; unknown optional fields pass through | `src/syncMerge.ts`, `src/syncEngine.ts`, `src/cloudDoc.ts` |
 | MCP server tools + instructions | `cli/mcp.ts`, `cli/ops.ts` |
 | Several changes to a day in one write: a whole meal, what it replaces, edits of entries (`planDayChanges`, checked by `onlyDayChanged`) | `src/dayEdit.ts` |
-| Cloud document over REST: kept token, document reused while its update time is current, gzipped write of several fields at once | `cli/firestore.ts` |
+| Protocol, backups, cloud document over REST (kept token, document reused while its update time is current, safe writes): shared by every program's connector, edit it in `../conector`, not here | `cli/kit.ts`, `scripts/mcp.sh`; this app's document in `cli/firestore.ts` |
 | Food search (singular/plural, closest matches) | `searchFoodNames` in `src/foodsEdit.ts` |
 | MCP writers on the raw Firestore REST tree | `src/addEntry.ts` (quick add, `addEntryMeta`), `src/foodsEdit.ts`, `src/estimateEntry.ts` |
 | MCP read view of a day | `src/dayView.ts` |
@@ -38,7 +38,7 @@ Pages that open from anywhere (`/add`, `/foods/new`) cancel through `src/useLeav
 
 - `npm run check` (types, CLI types, lint, tests); `./deploy.sh` checks, pushes main and follows the Pages run.
 - Tests are listed one by one in `tsconfig.test.json` `include`: a new `*.test.ts` must be added there.
-- Trying the MCP server without touching Max's log: run `.tmp/cli-dist/cli/mcp.js` with `NUTRIAPP_DOC` set to
+- Trying the MCP server without touching Max's log: run `scripts/mcp.sh` (or `scripts/mcp.sh call <tool> '<json>'`) with `NUTRIAPP_DOC` set to
   another document (`users/<test>/data/appData`, seeded with a backup) and `HOME` to a temporary folder (plus
   `CLOUDSDK_CONFIG=~/.config/gcloud`), so its backups don't mix with the real ones; delete the document afterwards.
 - Trying the UI locally needs no sign-in: on the dev server, `localStorage['nutriapp-dev-uid']='dev'`

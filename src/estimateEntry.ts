@@ -21,7 +21,7 @@ export type FsValue =
   | { arrayValue: { values?: FsValue[] } };
 
 export interface FsDocument {
-  name: string;
+  name?: string;
   fields: Record<string, FsValue>;
   createTime?: string;
   updateTime: string;
