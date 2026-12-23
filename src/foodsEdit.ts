@@ -34,13 +34,58 @@ export function liveFoods(doc: FsDocument): Food[] {
   return data.foods.filter((f) => !deleted.has(f.id));
 }
 
-/** Foods whose name has every word of `query` (ignoring case and accents); all of them when it is empty. */
-export function findFoods(doc: FsDocument, query: string): Food[] {
+/** Words that say nothing about which food it is. */
+const FILLER = new Set(["de", "del", "la", "el", "las", "los", "con", "y", "a", "al", "en", "of", "with", "and"]);
+
+/**
+ * The forms a word can take in singular or plural, Spanish or English:
+ * nueces → nuez, huevos → huevo, panes → pan, berries → berry. It
+ * over-generates on purpose ("nuece"): forms only count when they meet.
+ */
+function wordForms(word: string): string[] {
+  const forms = [word];
+  if (word.length > 3 && word.endsWith("s")) forms.push(word.slice(0, -1));
+  if (word.length > 4 && word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.length > 4 && word.endsWith("ces")) forms.push(`${word.slice(0, -3)}z`);
+  if (word.length > 4 && word.endsWith("ies")) forms.push(`${word.slice(0, -3)}y`);
+  return forms;
+}
+
+function wordMatcher(word: string): (name: string, nameForms: ReadonlySet<string>) => boolean {
+  const forms = wordForms(word);
+  return (name, nameForms) => name.includes(word) || forms.some((f) => nameForms.has(f));
+}
+
+export interface FoodSearch {
+  foods: Food[];
+  /** No name has every word: these are the ones with the most words of the query. */
+  closest: boolean;
+}
+
+/**
+ * Foods whose name has every word of `query`, ignoring case, accents, and
+ * singular or plural; all of them when it is empty. When none has every word,
+ * the closest ones ("pechuga de pollo" finds "Pechuga (pesada cocida)").
+ */
+export function searchFoodNames(foods: ReadonlyArray<Food>, query: string): FoodSearch {
   const words = normalize(query).split(" ").filter((w) => w.length > 0);
-  return liveFoods(doc).filter((f) => {
-    const name = normalize(f.name);
-    return words.every((w) => name.includes(w));
+  const useful = words.filter((w) => !FILLER.has(w));
+  const matchers = (useful.length > 0 ? useful : words).map(wordMatcher);
+  const scored = foods.map((food) => {
+    const name = normalize(food.name);
+    const forms = new Set((name.match(/[\p{L}\p{N}]+/gu) ?? []).flatMap(wordForms));
+    return { food, hits: matchers.filter((m) => m(name, forms)).length };
   });
+  const best = scored.reduce((max, s) => Math.max(max, s.hits), 0);
+  const all = scored.filter((s) => s.hits === matchers.length);
+  if (all.length > 0) return { foods: all.map((s) => s.food), closest: false };
+  return { foods: best === 0 ? [] : scored.filter((s) => s.hits === best).map((s) => s.food), closest: best > 0 };
+}
+
+/** The document's live foods that match `query` in full (see searchFoodNames). */
+export function findFoods(doc: FsDocument, query: string): Food[] {
+  const { foods, closest } = searchFoodNames(liveFoods(doc), query);
+  return closest ? [] : foods;
 }
 
 /**
@@ -243,30 +288,31 @@ export interface NewFoodEntry {
 }
 
 /**
- * A food-database entry as AddEntryDialog stores one: by grams (units of a
+ * An entry's amount fields as AddEntryDialog stores them: by grams (units of a
  * food with a unit size become units × grams per unit), or, for a unit-only
- * food, units with grams 0.
+ * food, units with grams 0. Exactly one of `grams` and `units`.
  */
+export function amountFields(food: Food, grams: number | null, units: number | null): Record<string, FsValue> {
+  if ((grams == null) === (units == null)) throw new EstimateError(`${food.name}: pass either grams or units, not both.`);
+  if (units != null) {
+    if (!(units > 0)) throw new EstimateError(`${food.name}: units must be more than 0.`);
+    if (food.nutritionPerUnit != null) return { grams: numberValue(0), units: numberValue(units) };
+    if (food.gramsPerUnit != null) return { grams: numberValue(round2(units * food.gramsPerUnit)) };
+    throw new EstimateError(`${food.name} has no unit size: log it by grams.`);
+  }
+  if (grams == null || !(grams > 0)) throw new EstimateError(`${food.name}: grams must be more than 0.`);
+  if (food.nutritionPerUnit != null) throw new EstimateError(`${food.name} is logged by units only.`);
+  return { grams: numberValue(round2(grams)) };
+}
+
+/** A food-database entry as AddEntryDialog stores one. */
 export function foodEntryValue(entry: NewFoodEntry): FsValue {
   const { food } = entry;
-  if ((entry.grams == null) === (entry.units == null)) throw new EstimateError("Pass either grams or units, not both.");
-  const fields: Record<string, FsValue> = { id: { stringValue: entry.id }, foodId: { stringValue: food.id } };
-  if (entry.units != null) {
-    if (!(entry.units > 0)) throw new EstimateError("units must be more than 0.");
-    if (food.nutritionPerUnit != null) {
-      fields.grams = numberValue(0);
-      fields.units = numberValue(entry.units);
-    } else if (food.gramsPerUnit != null) {
-      fields.grams = numberValue(round2(entry.units * food.gramsPerUnit));
-    } else {
-      throw new EstimateError(`${food.name} has no unit size: log it by grams.`);
-    }
-  } else {
-    const grams = entry.grams ?? 0;
-    if (!(grams > 0)) throw new EstimateError("grams must be more than 0.");
-    if (food.nutritionPerUnit != null) throw new EstimateError(`${food.name} is logged by units only.`);
-    fields.grams = numberValue(round2(grams));
-  }
+  const fields: Record<string, FsValue> = {
+    id: { stringValue: entry.id },
+    foodId: { stringValue: food.id },
+    ...amountFields(food, entry.grams, entry.units),
+  };
   const notes = entry.notes?.trim() ?? "";
   if (notes.length > 0) fields.notes = { stringValue: notes };
   if (entry.budgeted) fields.isBudgeted = { booleanValue: true };

@@ -66,6 +66,8 @@
     "src/addEntry.test.ts",
     "src/dayView.ts",
     "src/dayView.test.ts",
+    "src/dayEdit.ts",
+    "src/dayEdit.test.ts",
     "src/foodsEdit.ts",
     "src/foodsEdit.test.ts",
     "src/entryView.ts",

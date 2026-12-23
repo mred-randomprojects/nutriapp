@@ -62,6 +62,19 @@ const rounded = (v: NutritionValues): NutritionValues => ({
   fiber: round1(v.fiber),
 });
 
+/** What some entries of a day add up to: the planned ones, or the eaten ones. */
+export function sumViewEntries(entries: ReadonlyArray<DayViewEntry>, planned: boolean): NutritionValues {
+  const sum = { calories: 0, protein: 0, saturatedFat: 0, fiber: 0 };
+  for (const { nutrition, planned: isPlanned } of entries) {
+    if (nutrition == null || isPlanned !== planned) continue;
+    sum.calories += nutrition.calories;
+    sum.protein += nutrition.protein;
+    sum.saturatedFat += nutrition.saturatedFat;
+    sum.fiber += nutrition.fiber;
+  }
+  return rounded(sum);
+}
+
 export function dayView(doc: FsDocument, profileName: string, date: string): DayView {
   const raw = Object.fromEntries(Object.entries(doc.fields).map(([k, v]) => [k, fsToJs(v)]));
   const data = appDataFromRaw(raw);
