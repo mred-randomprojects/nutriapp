@@ -5,12 +5,13 @@
  *     the app saved in between, Firestore refuses it and nothing changes
  *     (the operation then starts over once, from a fresh read);
  *   - it checks, before sending and again on what Firestore stored, that the
- *     one entry is the only thing that changed.
+ *     entries named are the only thing that changed.
  */
 import { randomUUID } from "node:crypto";
 import type { EntryContext, Food, NutritionValues } from "../src/types.js";
 import { contextFromLabels } from "../src/entryFields.js";
-import { onlyEntryAdded, profilesWithAddedEntry, profilesWithAddedValue } from "../src/addEntry.js";
+import { onlyEntryAdded, profilesWithAddedEntry, profilesWithAddedValue, quickAddValue } from "../src/addEntry.js";
+import { planDayChanges, type EntryEdit, type EntryRef } from "../src/dayEdit.js";
 import {
   findFoods,
   foodEntryValue,
@@ -20,6 +21,8 @@ import {
   type FoodPatch,
   liveFoods,
   onlyListGrew,
+  searchFoodNames,
+  type FoodSearch,
   tombstonesWithDeleted,
 } from "../src/foodsEdit.js";
 import { dayView, profileEntryFields, type DayView } from "../src/dayView.js";
@@ -31,19 +34,26 @@ import {
   type FsDocument,
   type FsValue,
 } from "../src/estimateEntry.js";
-import { PROFILE, StaleDocumentError, backupDoc, readDoc, writeField } from "./firestore.js";
+import { PROFILE, StaleDocumentError, backupDoc, readDoc, writeFields } from "./firestore.js";
 
 export interface WriteResult {
+  /** The one entry (or food) written; the first one, when several were. */
   entryId: string;
+  /** Every entry added or changed. */
+  entryIds: string[];
+  /** The entries deleted, by name, with the section they were in. */
+  removed: { name: string; section: string | null }[];
   backup: string;
   day: DayView;
 }
 
 interface Planned {
-  /** The one top-level field written; "profiles" when omitted. */
-  field?: string;
-  /** Its new value. */
-  value: FsValue;
+  /** The top-level fields written, all in one write. */
+  fields: Record<string, FsValue>;
+  /** The entries added or changed; the operation's own id when omitted. */
+  entryIds?: string[];
+  /** The ids of the entries deleted. */
+  removed?: string[];
   /** Null when `after` is exactly `before` plus the planned change. */
   check: (before: FsDocument, after: Record<string, FsValue>) => string | null;
 }
@@ -52,13 +62,12 @@ async function writeVerified(entryId: string, date: string, plan: (doc: FsDocume
   for (let attempt = 1; ; attempt++) {
     const doc = await readDoc();
     const planned = plan(doc);
-    const field = planned.field ?? "profiles";
-    const problem = planned.check(doc, { ...doc.fields, [field]: planned.value });
+    const problem = planned.check(doc, { ...doc.fields, ...planned.fields });
     if (problem != null) throw new EstimateError(`Refusing to write: ${problem}`);
     const backup = backupDoc(doc);
     let stored: FsDocument;
     try {
-      stored = await writeField(doc, field, planned.value);
+      stored = await writeFields(doc, planned.fields);
     } catch (error) {
       if (error instanceof StaleDocumentError && attempt < 2) continue;
       throw error;
@@ -67,7 +76,13 @@ async function writeVerified(entryId: string, date: string, plan: (doc: FsDocume
     if (check != null) {
       throw new Error(`Written, but the stored document is not what was expected (${check}). Restore from ${backup} if needed.`);
     }
-    return { entryId, backup, day: dayView(stored, PROFILE, date) };
+    const entryIds = planned.entryIds ?? [entryId];
+    const old = planned.removed != null && planned.removed.length > 0 ? dayView(doc, PROFILE, date).entries : [];
+    const removed = (planned.removed ?? []).map((id) => {
+      const entry = old.find((e) => e.id === id);
+      return { name: entry?.name ?? id, section: entry?.section ?? null };
+    });
+    return { entryId: entryIds[0] ?? entryId, entryIds, removed, backup, day: dayView(stored, PROFILE, date) };
   }
 }
 
@@ -106,7 +121,7 @@ export function addMeal(input: AddMealInput): Promise<WriteResult> {
       context: contextFor(doc, input.context),
     };
     const { profiles, loc } = profilesWithAddedEntry(doc, PROFILE, input.date, entry, input.section);
-    return { value: profiles, check: (before, after) => onlyEntryAdded(before, after, loc, profiles) };
+    return { fields: { profiles }, check: (before, after) => onlyEntryAdded(before, after, loc, profiles) };
   });
 }
 
@@ -122,7 +137,7 @@ export interface EstimateInput {
 export function planEstimate(doc: FsDocument, input: EstimateInput): Planned {
   const loc = locateQuickAdd(doc, PROFILE, input.date, input.entryId, input.force);
   const profiles = profilesWithEstimate(doc, loc, input.nutrition, input.notes);
-  return { value: profiles, check: (before, after) => onlyEntryChanged(before, after, loc, profiles) };
+  return { fields: { profiles }, check: (before, after) => onlyEntryChanged(before, after, loc, profiles) };
 }
 
 export function estimateEntry(input: EstimateInput): Promise<WriteResult> {
@@ -137,6 +152,21 @@ export async function searchFoods(query: string): Promise<Food[]> {
   return findFoods(await readDoc(), query);
 }
 
+export interface FoodsSearch {
+  /** One result per query, in order. */
+  results: FoodSearch[];
+  /** Every live food, for the names of combo ingredients. */
+  all: Food[];
+  day: DayView;
+}
+
+/** Several searches on one read, with the day they are for. */
+export async function searchFoodsForDay(queries: ReadonlyArray<string>, date: string): Promise<FoodsSearch> {
+  const doc = await readDoc();
+  const all = liveFoods(doc);
+  return { results: queries.map((q) => searchFoodNames(all, q)), all, day: dayView(doc, PROFILE, date) };
+}
+
 export interface AddFoodInput {
   name: string;
   imageUrl: string | null;
@@ -149,7 +179,7 @@ export function addFood(input: AddFoodInput, date: string): Promise<WriteResult>
   const food = { id, name: input.name, imageUrl: input.imageUrl, nutrition: input.nutrition, createdAt: new Date().toISOString() };
   return writeVerified(id, date, (doc) => {
     const foods = foodsWithAddedFood(doc, food);
-    return { field: "foods", value: foods, check: (before, after) => onlyListGrew(before, after, "foods", foods) };
+    return { fields: { foods }, check: (before, after) => onlyListGrew(before, after, "foods", foods) };
   });
 }
 
@@ -157,7 +187,7 @@ export function addFood(input: AddFoodInput, date: string): Promise<WriteResult>
 export function updateFood(foodId: string, patch: FoodPatch, date: string): Promise<WriteResult> {
   return writeVerified(foodId, date, (doc) => {
     const { value, replacedIndex } = foodsWithUpdatedFood(doc, foodId, patch);
-    return { field: "foods", value, check: (before, after) => onlyListGrew(before, after, "foods", value, replacedIndex) };
+    return { fields: { foods: value }, check: (before, after) => onlyListGrew(before, after, "foods", value, replacedIndex) };
   });
 }
 
@@ -187,7 +217,7 @@ export function logFood(input: LogFoodInput): Promise<WriteResult> {
       context: contextFor(doc, input.context),
     });
     const { profiles, loc } = profilesWithAddedValue(doc, PROFILE, input.date, { id, value }, input.section);
-    return { value: profiles, check: (before, after) => onlyEntryAdded(before, after, loc, profiles) };
+    return { fields: { profiles }, check: (before, after) => onlyEntryAdded(before, after, loc, profiles) };
   });
 }
 
@@ -196,9 +226,55 @@ export function removeEntry(date: string, entryId: string): Promise<WriteResult>
   return writeVerified(entryId, date, (doc) => {
     const { value, replacedIndex } = tombstonesWithDeleted(doc, PROFILE, date, entryId, new Date().toISOString());
     return {
-      field: "deletedDayLogEntries",
-      value,
+      fields: { deletedDayLogEntries: value },
+      entryIds: [],
+      removed: [entryId],
       check: (before, after) => onlyListGrew(before, after, "deletedDayLogEntries", value, replacedIndex),
     };
+  });
+}
+
+/** One component of a meal: a food by grams or units, or a one-off with its own nutrition. */
+export type MealItem = { notes: string | null; planned: boolean } & (
+  | { kind: "food"; foodId: string; grams: number | null; units: number | null }
+  | { kind: "quick-add"; name: string; nutrition: NutritionValues }
+);
+
+export interface LogMealInput {
+  date: string;
+  section: string | null;
+  context: Record<string, unknown> | null;
+  items: ReadonlyArray<MealItem>;
+  replaces: ReadonlyArray<EntryRef>;
+}
+
+/** Logs a whole meal and deletes what it replaces, in one write. */
+export function logMeal(input: LogMealInput): Promise<WriteResult> {
+  if (input.items.length === 0) throw new EstimateError("A meal needs at least one item.");
+  const ids = input.items.map(() => randomUUID());
+  return writeVerified(ids[0], input.date, (doc) => {
+    const foods = new Map(liveFoods(doc).map((f) => [f.id as string, f]));
+    const context = contextFor(doc, input.context);
+    const missing = input.items.flatMap((i) => (i.kind === "food" && !foods.has(i.foodId) ? [i.foodId] : []));
+    if (missing.length > 0) throw new EstimateError(`No food with id ${missing.join(", ")} in Foods; nothing was written.`);
+    const add = input.items.map((item, i) => {
+      const common = { id: ids[i], notes: item.notes, budgeted: item.planned, context };
+      if (item.kind === "quick-add") return { id: ids[i], value: quickAddValue({ ...common, name: item.name, nutrition: item.nutrition }) };
+      const food = foods.get(item.foodId);
+      if (food == null) throw new EstimateError(`No food with id ${item.foodId} in Foods.`);
+      return { id: ids[i], value: foodEntryValue({ ...common, food, grams: item.grams, units: item.units }) };
+    });
+    const plan = planDayChanges(
+      doc, PROFILE, input.date, { add, section: input.section, replace: input.replaces, edit: [] }, new Date().toISOString(),
+    );
+    return { fields: plan.fields, entryIds: ids, removed: plan.removed.map((e) => e.id), check: plan.check };
+  });
+}
+
+/** Changes entries of a day in place (planned or eaten, amount, notes, section), in one write. */
+export function updateEntries(date: string, edits: ReadonlyArray<EntryEdit>): Promise<WriteResult> {
+  return writeVerified("", date, (doc) => {
+    const plan = planDayChanges(doc, PROFILE, date, { add: [], section: null, replace: [], edit: edits }, new Date().toISOString());
+    return { fields: plan.fields, entryIds: plan.editedIds, check: plan.check };
   });
 }
