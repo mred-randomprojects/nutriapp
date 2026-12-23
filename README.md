@@ -220,28 +220,37 @@ logs a new quick-add, at the end of the section whose label matches (ignoring
 case and accents) or of the day. Without `--write` they are dry runs.
 
 The same operations are an **MCP server** for Claude Code (`cli/mcp.ts`), so
-Claude can log meals while you talk: `nutriapp_show_day`, `nutriapp_add_meal`
-and `nutriapp_estimate_entry` (quick-adds with Claude's estimate), and, to use
-your own Foods, `nutriapp_find_foods`, `nutriapp_add_food` (a new food, as
-the Food form adds one: per 100 g, per unit or a combo, with an image),
-`nutriapp_update_food` (changes a food the way the app's edit does),
-`nutriapp_log_food` (a food by grams or units) and
-`nutriapp_remove_entry` (deletes an entry as the app does, with a tombstone
-the app can undo). Registered once, for every folder:
+Claude can log meals while you talk. A meal is one search and one write:
+
+- `nutriapp_find_foods` with `queries` looks up every component at once (singular
+  or plural, "nuez" finds "Nueces"; the closest names when none matches in full)
+  and lists the day's sections and planned entries;
+- `nutriapp_log_meal` logs all of them (foods by grams or units, or one-offs with
+  their own nutrition) in a section and deletes the planned entries they replace,
+  taking their place: all of it lands, or none;
+- `nutriapp_update_entries` turns planned entries into eaten ones, and changes
+  amounts, notes or section, one or several at once.
+
+The rest: `nutriapp_show_day` (the whole day; writes only answer with what
+changed, the section and the totals), `nutriapp_log_food` and `nutriapp_add_meal`
+(a single food or quick-add), `nutriapp_estimate_entry`, `nutriapp_remove_entry`
+(deletes as the app does, with a tombstone the app can undo), `nutriapp_add_food`
+and `nutriapp_update_food`. Registered once, for every folder:
 
 ```bash
 claude mcp add --scope user nutriapp -- ~/Documents/Programming/nutriapp/scripts/mcp.sh
 ```
 
 `scripts/mcp.sh` builds the CLI before starting, so it always runs the checked-out code.
+A session already open keeps the server it started with: reconnect `nutriapp` in it, or start a new one, to get a change.
 
 Every write goes straight to the cloud document (auth: your `gcloud` login),
 saves the whole document to `~/.nutriapp/backups/` first, writes with the
 document's update time as a precondition (if the app saved in between, nothing is
 written and it starts over once from a fresh read), and checks, before sending
-and on what Firestore stored, that the one entry (or the one new food, or the
-one tombstone) is all that changed. The app
+and on what Firestore stored, that the entries named (or the one new food) are
+all that changed. The app
 takes it on its next pull (when its window gets the focus); day logs merge entry
 by entry, so a new entry survives edits another device still has pending.
-Deleting stays in the app. Code: `cli/`, `src/addEntry.ts`, `src/estimateEntry.ts`,
-`src/dayView.ts`.
+Code: `cli/`, `src/dayEdit.ts`, `src/addEntry.ts`, `src/estimateEntry.ts`,
+`src/foodsEdit.ts`, `src/dayView.ts`.
